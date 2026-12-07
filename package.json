@@ -1,0 +1,8 @@
+{
+  "name": "classboard-live",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "초등 교실용 실시간 인터랙티브 화이트보드 (Supabase + Vercel)",
+  "engines": { "node": ">=18" }
+}

@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+  <title>클래스 보드 Live · 학생</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable.min.css" />
+  <link rel="stylesheet" href="css/tailwind.css" />
+  <link rel="stylesheet" href="css/app.css" />
+  <script src="js/config.js"></script>
+</head>
+<body class="bg-sky-50 text-slate-800 h-[100dvh] overflow-hidden">
+
+  <!-- 입장 화면 -->
+  <section id="join" class="hidden h-full flex items-center justify-center p-4">
+    <form id="joinForm" class="bg-white rounded-[28px] shadow-xl w-full max-w-md p-8 space-y-5 cb-pop" autocomplete="off">
+      <div class="text-center">
+        <div class="text-4xl">✏️</div>
+        <h1 class="text-2xl font-black mt-2">클래스 보드 입장</h1>
+        <p class="text-slate-500 mt-1">선생님 화면의 방 번호를 입력하세요</p>
+      </div>
+      <label class="block">
+        <span class="font-bold text-slate-600">방 번호</span>
+        <input id="pinInput" inputmode="numeric" maxlength="6" placeholder="1234" class="mt-1 w-full text-center text-4xl font-black tracking-[0.3em] rounded-2xl border-2 border-slate-200 focus:border-sky-500 outline-none py-3" />
+      </label>
+      <div id="whoBox" class="hidden space-y-4">
+        <label class="block">
+          <span class="font-bold text-slate-600">출석번호</span>
+          <select id="noSelect" class="mt-1 w-full text-2xl font-bold rounded-2xl border-2 border-slate-200 py-3 px-4 hidden"></select>
+          <input id="noInput" type="number" min="1" max="99" inputmode="numeric" placeholder="번호" class="mt-1 w-full text-2xl font-bold rounded-2xl border-2 border-slate-200 py-3 px-4 hidden" />
+        </label>
+        <label class="block">
+          <span class="font-bold text-slate-600">이름(닉네임)</span>
+          <input id="nameInput" maxlength="12" placeholder="예: 김하늘" class="mt-1 w-full text-2xl font-bold rounded-2xl border-2 border-slate-200 py-3 px-4" />
+        </label>
+      </div>
+      <p id="joinMsg" class="text-rose-600 font-bold text-center min-h-[1.5em]"></p>
+      <button id="joinBtn" class="w-full py-4 rounded-2xl bg-sky-500 hover:bg-sky-600 text-white text-xl font-black">다음</button>
+    </form>
+  </section>
+
+  <!-- 수업 화면 -->
+  <section id="main" class="hidden h-full flex flex-col p-2 sm:p-3 gap-2">
+    <header class="flex items-center gap-2 flex-wrap">
+      <div class="flex items-center gap-2 bg-white rounded-2xl px-3 py-2 shadow-sm">
+        <span class="text-slate-400 font-bold text-sm">방</span><b id="hdrPin" class="font-black"></b>
+        <span class="w-px h-4 bg-slate-200"></span>
+        <b id="hdrMe" class="font-black"></b>
+      </div>
+      <div id="qLabel" class="bg-white rounded-2xl px-3 py-2 shadow-sm font-black text-sky-700"></div>
+      <div id="statusPill" class="rounded-2xl px-3 py-2 font-black text-sm"></div>
+      <div class="ml-auto flex items-center gap-2">
+        <button id="penOnlyBtn" class="rounded-2xl px-3 py-2 font-bold text-sm bg-white shadow-sm" title="켜면 스타일러스 펜으로만 써지고 손바닥 터치는 무시돼요">✋ 펜 전용 끔</button>
+        <button id="leaveBtn" class="rounded-2xl px-3 py-2 font-bold text-sm bg-white shadow-sm text-slate-500">나가기</button>
+      </div>
+    </header>
+
+    <div id="qText" class="hidden bg-amber-50 border-2 border-amber-200 rounded-2xl px-4 py-2 text-lg font-bold text-amber-900"></div>
+    <div id="feedback" class="hidden rounded-2xl px-4 py-3 text-lg font-bold flex items-start gap-3"></div>
+
+    <div id="boardArea" class="flex-1 min-h-0 flex items-center justify-center">
+      <div id="boardFit"><div id="board"></div></div>
+    </div>
+
+    <div class="flex items-stretch gap-2">
+      <div id="toolbar" class="flex-1 min-w-0"></div>
+      <button id="submitBtn" class="shrink-0 px-6 rounded-2xl bg-sky-500 hover:bg-sky-600 disabled:bg-slate-300 text-white text-xl font-black shadow">제출하기</button>
+    </div>
+  </section>
+
+  <!-- 우수 풀이 방송 -->
+  <section id="showcase" class="hidden fixed inset-0 z-50 bg-slate-900/90 flex flex-col items-center justify-center p-4 gap-3">
+    <div class="text-white text-2xl font-black">📺 <span id="showcaseName"></span> 친구의 풀이</div>
+    <div class="relative w-full max-w-[min(95vw,150vh)]">
+      <img id="showcaseImg" class="w-full rounded-2xl bg-white" alt="" />
+    </div>
+    <div class="text-slate-300 font-bold">선생님이 방송을 끝내면 내 화면으로 돌아가요</div>
+  </section>
+
+  <!-- 수업 종료 -->
+  <section id="ended" class="hidden h-full flex flex-col items-center justify-center gap-4 text-center p-6">
+    <div class="text-6xl">👋</div>
+    <h2 class="text-3xl font-black">수업이 끝났어요</h2>
+    <p class="text-slate-500 text-lg">오늘도 수고했어요!</p>
+    <button onclick="location.href='student.html'" class="px-6 py-3 rounded-2xl bg-sky-500 text-white font-black">다른 방 들어가기</button>
+  </section>
+
+  <script type="module" src="js/student.js"></script>
+</body>
+</html>

@@ -1,0 +1,4 @@
+/* Tailwind 소스: 클래스를 새로 추가했다면 아래 명령으로 css/tailwind.css 를 다시 만드세요
+   npx @tailwindcss/cli -i css/tailwind.src.css -o css/tailwind.css --minify */
+@import "tailwindcss";
+@source "../";
