@@ -122,7 +122,7 @@ async function enterMain() {
 // 처음 풀이 칸은 보이는 영역을 꽉 채우는 높이 (스크롤 없이 시작)
 function initialHeight() {
   const el = $('boardScroll');
-  const w = el.clientWidth || 1000, h = (el.clientHeight || 600) - 70; // 70 = 아랫칸 늘리기 버튼
+  const w = (el.clientWidth || 1000) - 12, h = (el.clientHeight || 600) - ($('extendBtn').offsetHeight || 56) - 36; // 아랫칸 늘리기 버튼 + 여백까지 한 화면에
   return Math.round(Math.max(600, Math.min(2000, BOARD_W * (h / w))));
 }
 // 한 번 늘릴 때마다 보이는 화면의 약 2/3 만큼
@@ -177,7 +177,7 @@ async function applyRoom(r, first) {
 
   if (r.current_question_no === 0) {
     board.setLocked(true, '선생님이 문제를 내면<br>여기에 나타나요 😊');
-    setPill('대기 중', 'clay-pill text-slate-500');
+    setPill('대기 중', 'bg-white text-slate-500');
     $('submitBtn').disabled = true;
     return;
   }
@@ -201,7 +201,7 @@ function saveDraft() {
 
 function setPill(text, cls) {
   const el = $('statusPill');
-  el.className = `rounded-2xl px-3 py-2 font-black text-sm shadow-sm ${cls}`;
+  el.className = `clay-pill rounded-2xl px-3 py-2 font-black text-sm ${cls}`;
   el.textContent = text;
 }
 
@@ -214,19 +214,19 @@ function applyStatus(sub, live) {
 
   if (!sub) {
     board.setLocked(false);
-    setPill('푸는 중 ✏️', 'clay-pill text-sky-700');
+    setPill('푸는 중 ✏️', 'bg-white text-sky-700');
     $('submitBtn').disabled = false;
     $('submitBtn').textContent = '제출하기';
     return;
   }
   if (sub.status === 'submitted') {
     board.setLocked(true, `${sub.attempt_no > 1 ? `${sub.attempt_no}차 ` : ''}제출 완료! 📮<br><span style="font-size:17px;color:#64748b">선생님이 확인하고 있어요</span>`);
-    setPill(`제출 완료 (${sub.attempt_no}차)`, 'clay-sky');
+    setPill(`제출 완료 (${sub.attempt_no}차)`, 'bg-blue-500 text-white');
     $('submitBtn').disabled = true;
     $('submitBtn').textContent = '제출함';
   } else if (sub.status === 'passed') {
     board.setLocked(true, '통과! 🎉');
-    setPill('통과 O', 'clay-emerald');
+    setPill('통과 O', 'bg-emerald-500 text-white');
     $('submitBtn').disabled = true;
     $('submitBtn').textContent = '통과';
     if (sub.feedback_text) showFeedback(sub, 'ok');
@@ -234,7 +234,7 @@ function applyStatus(sub, live) {
   } else if (sub.status === 'retry') {
     board.setLocked(false);
     showMarks(sub);
-    setPill('다시 도전 △', 'clay-orange');
+    setPill('다시 도전 △', 'bg-orange-500 text-white');
     $('submitBtn').disabled = false;
     $('submitBtn').textContent = `다시 제출 (${sub.attempt_no + 1}차)`;
     showFeedback(sub, 'retry');
@@ -269,7 +269,7 @@ function showFeedback(sub, kind) {
   const who = sub.feedback_by === 'ai' ? '🤖 AI 선생님' : '🧑‍🏫 선생님';
   const text = sub.feedback_text || (kind === 'retry' ? '한 번 더 풀어 볼까요?' : '');
   if (!text) return;
-  fb.className = `rounded-2xl px-4 py-3 text-lg font-bold flex items-start gap-3 cb-pop ${kind === 'ok' ? 'bg-emerald-50 text-emerald-800 border-2 border-emerald-200' : 'bg-orange-50 text-orange-900 border-2 border-orange-200'}`;
+  fb.className = `rounded-2xl px-4 py-3 text-lg font-bold flex items-start gap-3 cb-pop ${kind === 'ok' ? 'clay-pill bg-emerald-50 text-emerald-800' : 'clay-pill bg-orange-50 text-orange-900'}`;
   fb.innerHTML = `<span class="shrink-0">${who}</span><span>${esc(text)}${sub.ai_error_bbox && kind === 'retry' ? ' <span class="text-rose-600">(빨간 상자를 확인해 보세요)</span>' : ''}</span>`;
 }
 
@@ -341,7 +341,7 @@ function setPenOnly(on) {
   localStorage.setItem(PEN_ONLY_KEY, on ? '1' : '0');
   const b = $('penOnlyBtn');
   b.textContent = on ? '🖊️ 펜 전용 켬' : '✋ 펜 전용 끔';
-  b.className = `clay-btn rounded-2xl px-3.5 py-2 font-extrabold text-sm ${on ? 'clay-violet' : 'clay-white'}`;
+  b.className = `clay-btn rounded-2xl px-3 py-2 font-bold text-sm ${on ? 'bg-violet-600 text-white' : 'bg-white'}`;
 }
 $('penOnlyBtn').addEventListener('click', () => setPenOnly(!board.penOnly));
 

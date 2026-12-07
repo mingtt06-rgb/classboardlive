@@ -197,13 +197,13 @@ function renderTop() {
   if (room.current_question_image_url) { t.src = room.current_question_image_url; t.classList.remove('hidden'); } else t.classList.add('hidden');
   document.querySelectorAll('#modeSwitch button').forEach((b) => {
     const on = b.dataset.mode === (room.mode || 'individual');
-    b.className = `px-3.5 py-1.5 rounded-xl transition ${on ? 'bg-white shadow-sm text-slate-900 font-black' : 'text-slate-500 hover:text-slate-700'}`;
+    b.className = `px-3 py-1.5 rounded-xl ${on ? 'clay-btn bg-white text-violet-700' : 'text-slate-500'}`;
   });
   const gb = room.mode === 'goldenbell';
   const rv = $('revealBtn');
   rv.classList.toggle('hidden', !gb);
   rv.textContent = room.is_blind_mode ? '정답 일괄 공개' : '다시 가리기';
-  rv.className = `${gb ? '' : 'hidden '}clay-btn rounded-2xl px-4 py-2.5 font-black ${room.is_blind_mode ? 'clay-amber' : 'clay-white'}`;
+  rv.className = `${gb ? '' : 'hidden '}clay-btn rounded-2xl px-4 py-2 font-black ${room.is_blind_mode ? 'bg-amber-400 hover:bg-amber-500 text-amber-950' : 'bg-slate-200 text-slate-700'}`;
   const bar = $('showcaseBar');
   if (room.showcase_submission_id) {
     const s = subs.get(room.showcase_submission_id);
@@ -237,9 +237,9 @@ function cardHTML(s, blind) {
       ${l.status === 'passed' ? '<div class="stamp">O</div>' : ''}
       ${l.status === 'retry' ? '<div class="stamp retry">△</div>' : ''}
       ${!blind ? `<div class="card-actions">
-        <button data-act="pass" data-sub="${l.id}" class="clay-emerald" title="통과">O</button>
-        <button data-act="retry" data-sub="${l.id}" class="clay-orange" title="다시 풀기">△</button>
-        <button data-act="ai" data-sub="${l.id}" class="clay-violet" title="AI 첨삭">AI</button>
+        <button data-act="pass" data-sub="${l.id}" class="clay-btn bg-emerald-500" title="통과">O</button>
+        <button data-act="retry" data-sub="${l.id}" class="clay-btn bg-orange-500" title="다시 풀기">△</button>
+        <button data-act="ai" data-sub="${l.id}" class="clay-btn bg-violet-600" title="AI 첨삭">AI</button>
       </div>` : ''}`;
     return { head: `${rank}${dot}<span class="truncate">${name}</span>${att}`, thumbCls: isBlind ? 'blinded' : '', body, busy: aiBusy.has(l.id) };
   }
@@ -457,13 +457,13 @@ function renderLightbox() {
   const isLatest = cur.id === latest.id;
 
   $('lbName').textContent = `${st.attendance_no}번 ${st.nickname}`;
-  $('lbTabs').innerHTML = atts.map((a, i) => `<button data-i="${i}" class="px-3 py-1.5 rounded-xl font-bold text-sm ${i === lb.attemptIdx ? 'bg-slate-900 text-white' : 'bg-white text-slate-600'}">
+  $('lbTabs').innerHTML = atts.map((a, i) => `<button data-i="${i}" class="clay-btn px-3 py-1.5 rounded-xl font-bold text-sm ${i === lb.attemptIdx ? 'bg-slate-900 text-white' : 'bg-white text-slate-600'}">
       ${a.attempt_no}차${a.id === latest.id ? ' (현재)' : ''} <span class="${a.status === 'passed' ? 'text-green-500' : a.status === 'retry' ? 'text-orange-500' : 'text-blue-500'}">${STATUS_META[a.status].icon}</span></button>`).join('');
   if ($('lbImg').getAttribute('src') !== cur.image_url) { $('lbImg').src = cur.image_url; $('lbImgArea').scrollTop = 0; }
   $('lbMarks').innerHTML = bboxHTML(cur.ai_error_bbox);
   const meta = STATUS_META[cur.status];
   const pill = { submitted: 'bg-blue-100 text-blue-700', passed: 'bg-green-100 text-green-700', retry: 'bg-orange-100 text-orange-700' }[cur.status];
-  $('lbStatus').className = `rounded-xl px-3 py-1 font-black ${pill}`;
+  $('lbStatus').className = `clay-pill rounded-xl px-3 py-1 font-black ${pill}`;
   $('lbStatus').textContent = `${meta.label}${aiBusy.has(cur.id) ? ' · AI 분석 중…' : ''}`;
   const when = new Date(cur.submitted_at).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
   $('lbFeedback').innerHTML = `<div class="text-xs text-slate-400 mb-1">${when} 제출${isLatest ? '' : ' · 이전 제출 (보기 전용)'}</div>` +
@@ -473,7 +473,7 @@ function renderLightbox() {
   $('lbShowcase').textContent = showing ? '📺 방송 끄기' : '📺 학급 전체에 이 풀이 보여주기';
 }
 
-$('lbChips').innerHTML = COMMENT_CHIPS.map((c) => `<button class="px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-sm font-semibold">${esc(c)}</button>`).join('');
+$('lbChips').innerHTML = COMMENT_CHIPS.map((c) => `<button class="clay-btn px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-sm font-semibold">${esc(c)}</button>`).join('');
 $('lbChips').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) $('lbComment').value = b.textContent; });
 $('lbTabs').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { lb.attemptIdx = +b.dataset.i; renderLightbox(); } });
 $('lbClose').addEventListener('click', closeLightbox);
