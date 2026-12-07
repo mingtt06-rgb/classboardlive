@@ -122,7 +122,7 @@ async function enterMain() {
 // 처음 풀이 칸은 보이는 영역을 꽉 채우는 높이 (스크롤 없이 시작)
 function initialHeight() {
   const el = $('boardScroll');
-  const w = (el.clientWidth || 1000) - 12, h = (el.clientHeight || 600) - ($('extendBtn').offsetHeight || 56) - 36; // 아랫칸 늘리기 버튼 + 여백까지 한 화면에
+  const w = el.clientWidth || 1000, h = (el.clientHeight || 600) - 70; // 70 = 아랫칸 늘리기 버튼
   return Math.round(Math.max(600, Math.min(2000, BOARD_W * (h / w))));
 }
 // 한 번 늘릴 때마다 보이는 화면의 약 2/3 만큼
@@ -201,7 +201,7 @@ function saveDraft() {
 
 function setPill(text, cls) {
   const el = $('statusPill');
-  el.className = `clay-pill rounded-2xl px-3 py-2 font-black text-sm ${cls}`;
+  el.className = `rounded-2xl px-3 py-2 font-black text-sm shadow-sm ${cls}`;
   el.textContent = text;
 }
 
@@ -269,7 +269,7 @@ function showFeedback(sub, kind) {
   const who = sub.feedback_by === 'ai' ? '🤖 AI 선생님' : '🧑‍🏫 선생님';
   const text = sub.feedback_text || (kind === 'retry' ? '한 번 더 풀어 볼까요?' : '');
   if (!text) return;
-  fb.className = `rounded-2xl px-4 py-3 text-lg font-bold flex items-start gap-3 cb-pop ${kind === 'ok' ? 'clay-pill bg-emerald-50 text-emerald-800' : 'clay-pill bg-orange-50 text-orange-900'}`;
+  fb.className = `rounded-2xl px-4 py-3 text-lg font-bold flex items-start gap-3 cb-pop ${kind === 'ok' ? 'bg-emerald-50 text-emerald-800 border-2 border-emerald-200' : 'bg-orange-50 text-orange-900 border-2 border-orange-200'}`;
   fb.innerHTML = `<span class="shrink-0">${who}</span><span>${esc(text)}${sub.ai_error_bbox && kind === 'retry' ? ' <span class="text-rose-600">(빨간 상자를 확인해 보세요)</span>' : ''}</span>`;
 }
 
@@ -341,7 +341,7 @@ function setPenOnly(on) {
   localStorage.setItem(PEN_ONLY_KEY, on ? '1' : '0');
   const b = $('penOnlyBtn');
   b.textContent = on ? '🖊️ 펜 전용 켬' : '✋ 펜 전용 끔';
-  b.className = `clay-btn rounded-2xl px-3 py-2 font-bold text-sm ${on ? 'bg-violet-600 text-white' : 'bg-white'}`;
+  b.className = `rounded-2xl px-3 py-2 font-bold text-sm shadow-sm ${on ? 'bg-violet-600 text-white' : 'bg-white'}`;
 }
 $('penOnlyBtn').addEventListener('click', () => setPenOnly(!board.penOnly));
 

@@ -12,7 +12,7 @@ export function toast(msg, kind = 'info', ms = 2600) {
   }
   const t = document.createElement('div');
   const color = { info: 'bg-slate-800', ok: 'bg-emerald-600', warn: 'bg-amber-500', err: 'bg-rose-600' }[kind] || 'bg-slate-800';
-  t.className = `${color} text-white px-5 py-3 rounded-2xl clay-pill text-base font-semibold cb-pop`;
+  t.className = `${color} text-white px-5 py-3 rounded-2xl shadow-xl text-base font-semibold cb-pop`;
   t.textContent = msg;
   toastWrap.appendChild(t);
   setTimeout(() => { t.style.opacity = '0'; t.style.transition = 'opacity .3s'; setTimeout(() => t.remove(), 300); }, ms);
@@ -23,12 +23,12 @@ export function confirmDialog(title, body = '', okLabel = '확인', cancelLabel 
     const wrap = document.createElement('div');
     wrap.className = 'fixed inset-0 z-[90] bg-slate-900/50 flex items-center justify-center p-4';
     wrap.innerHTML = `
-      <div class="clay bg-white rounded-3xl shadow-2xl w-full max-w-sm p-6 cb-pop">
+      <div class="bg-white rounded-3xl shadow-2xl w-full max-w-sm p-6 cb-pop">
         <h3 class="text-xl font-bold text-slate-800">${esc(title)}</h3>
         ${body ? `<p class="mt-2 text-slate-500">${esc(body)}</p>` : ''}
         <div class="mt-6 flex gap-3 justify-end">
-          <button data-v="0" class="clay-btn px-5 py-3 rounded-xl bg-slate-100 font-semibold text-slate-600">${esc(cancelLabel)}</button>
-          <button data-v="1" class="clay-btn px-5 py-3 rounded-xl bg-rose-500 font-bold text-white">${esc(okLabel)}</button>
+          <button data-v="0" class="px-5 py-3 rounded-xl bg-slate-100 font-semibold text-slate-600">${esc(cancelLabel)}</button>
+          <button data-v="1" class="px-5 py-3 rounded-xl bg-rose-500 font-bold text-white">${esc(okLabel)}</button>
         </div>
       </div>`;
     wrap.addEventListener('click', (e) => {

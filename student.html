@@ -13,7 +13,7 @@
 
   <!-- 입장 화면 -->
   <section id="join" class="hidden h-full flex items-center justify-center p-4">
-    <form id="joinForm" class="clay bg-white rounded-[28px] shadow-xl w-full max-w-md p-8 space-y-5 cb-pop" autocomplete="off">
+    <form id="joinForm" class="bg-white rounded-[28px] shadow-xl w-full max-w-md p-8 space-y-5 cb-pop" autocomplete="off">
       <div class="text-center">
         <div class="text-4xl">✏️</div>
         <h1 class="text-2xl font-black mt-2">클래스 보드 입장</h1>
@@ -35,23 +35,23 @@
         </label>
       </div>
       <p id="joinMsg" class="text-rose-600 font-bold text-center min-h-[1.5em]"></p>
-      <button id="joinBtn" class="clay-btn w-full py-4 rounded-2xl bg-sky-500 hover:bg-sky-600 text-white text-xl font-black">다음</button>
+      <button id="joinBtn" class="w-full py-4 rounded-2xl bg-sky-500 hover:bg-sky-600 text-white text-xl font-black">다음</button>
     </form>
   </section>
 
   <!-- 수업 화면 -->
   <section id="main" class="hidden h-full flex flex-col p-2 sm:p-3 gap-2">
     <header class="flex items-center gap-2 flex-wrap">
-      <div class="clay flex items-center gap-2 bg-white rounded-2xl px-3 py-2 shadow-sm">
+      <div class="flex items-center gap-2 bg-white rounded-2xl px-3 py-2 shadow-sm">
         <span class="text-slate-400 font-bold text-sm">방</span><b id="hdrPin" class="font-black"></b>
         <span class="w-px h-4 bg-slate-200"></span>
         <b id="hdrMe" class="font-black"></b>
       </div>
-      <div id="qLabel" class="clay bg-white rounded-2xl px-3 py-2 shadow-sm font-black text-sky-700"></div>
+      <div id="qLabel" class="bg-white rounded-2xl px-3 py-2 shadow-sm font-black text-sky-700"></div>
       <div id="statusPill" class="rounded-2xl px-3 py-2 font-black text-sm"></div>
       <div class="ml-auto flex items-center gap-2">
-        <button id="penOnlyBtn" class="clay-btn rounded-2xl px-3 py-2 font-bold text-sm bg-white shadow-sm" title="켜면 스타일러스 펜으로만 써지고 손바닥 터치는 무시돼요">✋ 펜 전용 끔</button>
-        <button id="leaveBtn" class="clay-btn rounded-2xl px-3 py-2 font-bold text-sm bg-white shadow-sm text-slate-500">나가기</button>
+        <button id="penOnlyBtn" class="rounded-2xl px-3 py-2 font-bold text-sm bg-white shadow-sm" title="켜면 스타일러스 펜으로만 써지고 손바닥 터치는 무시돼요">✋ 펜 전용 끔</button>
+        <button id="leaveBtn" class="rounded-2xl px-3 py-2 font-bold text-sm bg-white shadow-sm text-slate-500">나가기</button>
       </div>
     </header>
 
@@ -60,28 +60,28 @@
 
     <div id="workRow" class="flex-1 min-h-0 flex gap-2">
       <!-- 왼쪽: 선생님 문제 (작게) -->
-      <aside id="qPanel" class="clay hidden shrink-0 w-[27%] max-w-[380px] min-w-[200px] flex flex-col bg-white rounded-2xl shadow-sm overflow-hidden">
+      <aside id="qPanel" class="hidden shrink-0 w-[27%] max-w-[380px] min-w-[200px] flex flex-col bg-white rounded-2xl shadow-sm overflow-hidden">
         <div class="flex items-center gap-1 px-3 py-2 border-b border-slate-100">
           <b class="text-sm font-black text-sky-700">📋 선생님 문제</b>
-          <button id="qZoomBtn" class="clay-btn ml-auto text-xs font-bold rounded-lg bg-slate-100 px-2 py-1" title="크게 보기">🔍 크게</button>
-          <button id="qFoldBtn" class="clay-btn text-xs font-bold rounded-lg bg-slate-100 px-2 py-1" title="문제 칸 접기">◀ 접기</button>
+          <button id="qZoomBtn" class="ml-auto text-xs font-bold rounded-lg bg-slate-100 px-2 py-1" title="크게 보기">🔍 크게</button>
+          <button id="qFoldBtn" class="text-xs font-bold rounded-lg bg-slate-100 px-2 py-1" title="문제 칸 접기">◀ 접기</button>
         </div>
         <div class="flex-1 min-h-0 overflow-y-auto p-2">
           <img id="qImg" class="w-full rounded-lg border border-slate-100 cursor-zoom-in" alt="선생님 문제">
         </div>
       </aside>
-      <button id="qUnfoldBtn" class="clay-btn hidden shrink-0 w-10 rounded-2xl bg-white shadow-sm font-black text-sky-700 text-sm [writing-mode:vertical-rl]" title="문제 다시 보기">▶ 문제 보기</button>
+      <button id="qUnfoldBtn" class="hidden shrink-0 w-10 rounded-2xl bg-white shadow-sm font-black text-sky-700 text-sm [writing-mode:vertical-rl]" title="문제 다시 보기">▶ 문제 보기</button>
 
       <!-- 오른쪽: 내 풀이 (세로로 스크롤, 아랫칸 늘리기) -->
       <div id="boardScroll" class="cb-scroll flex-1 min-w-0 overflow-y-auto rounded-2xl">
         <div id="board"></div>
-        <button id="extendBtn" class="clay-btn w-full my-2 py-3 rounded-2xl border-2 border-dashed border-sky-300 bg-white/70 hover:bg-white text-sky-700 font-black text-lg">⬇ 아랫칸 늘리기</button>
+        <button id="extendBtn" class="w-full my-2 py-3 rounded-2xl border-2 border-dashed border-sky-300 bg-white/70 hover:bg-white text-sky-700 font-black text-lg">⬇ 아랫칸 늘리기</button>
       </div>
     </div>
 
     <div class="flex items-stretch gap-2">
       <div id="toolbar" class="flex-1 min-w-0"></div>
-      <button id="submitBtn" class="clay-btn shrink-0 px-6 rounded-2xl bg-sky-500 hover:bg-sky-600 disabled:bg-slate-300 text-white text-xl font-black shadow">제출하기</button>
+      <button id="submitBtn" class="shrink-0 px-6 rounded-2xl bg-sky-500 hover:bg-sky-600 disabled:bg-slate-300 text-white text-xl font-black shadow">제출하기</button>
     </div>
   </section>
 
@@ -104,7 +104,7 @@
     <div class="text-6xl">👋</div>
     <h2 class="text-3xl font-black">수업이 끝났어요</h2>
     <p class="text-slate-500 text-lg">오늘도 수고했어요!</p>
-    <button onclick="location.href='student.html'" class="clay-btn px-6 py-3 rounded-2xl bg-sky-500 text-white font-black">다른 방 들어가기</button>
+    <button onclick="location.href='student.html'" class="px-6 py-3 rounded-2xl bg-sky-500 text-white font-black">다른 방 들어가기</button>
   </section>
 
   <script type="module" src="js/student.js"></script>

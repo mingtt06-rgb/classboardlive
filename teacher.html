@@ -14,7 +14,7 @@
 
   <!-- 시작(방 만들기) 화면 -->
   <section id="setup" class="hidden h-full flex items-center justify-center p-6">
-    <div class="clay bg-white rounded-[28px] shadow-xl w-full max-w-lg p-8 space-y-6 cb-pop">
+    <div class="bg-white rounded-[28px] shadow-xl w-full max-w-lg p-8 space-y-6 cb-pop">
       <div>
         <div class="text-sm font-black text-sky-600">CLASS BOARD LIVE</div>
         <h1 class="text-3xl font-black mt-1">새 보드 열기</h1>
@@ -42,8 +42,8 @@
           </select>
         </label>
       </div>
-      <button id="createBtn" class="clay-btn w-full py-4 rounded-2xl bg-sky-500 hover:bg-sky-600 text-white text-xl font-black">새 보드 열기</button>
-      <button id="resumeBtn" class="clay-btn hidden w-full py-3 rounded-2xl bg-slate-100 hover:bg-slate-200 font-bold text-slate-700"></button>
+      <button id="createBtn" class="w-full py-4 rounded-2xl bg-sky-500 hover:bg-sky-600 text-white text-xl font-black">새 보드 열기</button>
+      <button id="resumeBtn" class="hidden w-full py-3 rounded-2xl bg-slate-100 hover:bg-slate-200 font-bold text-slate-700"></button>
       <p id="setupMsg" class="text-rose-600 font-bold text-center"></p>
     </div>
   </section>
@@ -51,8 +51,8 @@
   <!-- 대시보드 -->
   <section id="dash" class="hidden h-full flex flex-col">
     <!-- 상단 컨트롤 바 -->
-    <header class="clay-bar flex items-center gap-2 px-3 py-2 flex-wrap">
-      <button id="pinBtn" class="clay-btn flex items-center gap-2 rounded-2xl bg-slate-900 text-white px-4 py-2" title="QR 코드 보기">
+    <header class="flex items-center gap-2 px-3 py-2 bg-white border-b border-slate-200 flex-wrap">
+      <button id="pinBtn" class="flex items-center gap-2 rounded-2xl bg-slate-900 text-white px-4 py-2" title="QR 코드 보기">
         <span class="text-xs font-bold text-slate-400">방 번호</span>
         <b id="pinText" class="text-2xl font-black tracking-widest"></b>
         <span class="text-xs bg-white/15 rounded-lg px-2 py-1">QR</span>
@@ -61,23 +61,23 @@
         <img id="qThumb" class="hidden h-9 aspect-[16/10] rounded border bg-white object-contain" alt="">
         <b id="qNoText" class="font-black text-slate-700"></b>
       </div>
-      <button id="newQBtn" class="clay-btn rounded-2xl bg-sky-500 hover:bg-sky-600 text-white px-4 py-2 font-black">＋ 새 문제 출제</button>
-      <button id="resetQBtn" class="clay-btn rounded-2xl bg-white border-2 border-slate-200 hover:bg-slate-50 px-3 py-2 font-bold" title="빈 화면으로 다음 문제 시작 (말로 내는 문제·그림 퀴즈용)">다음 문제로 초기화</button>
+      <button id="newQBtn" class="rounded-2xl bg-sky-500 hover:bg-sky-600 text-white px-4 py-2 font-black">＋ 새 문제 출제</button>
+      <button id="resetQBtn" class="rounded-2xl bg-white border-2 border-slate-200 hover:bg-slate-50 px-3 py-2 font-bold" title="빈 화면으로 다음 문제 시작 (말로 내는 문제·그림 퀴즈용)">다음 문제로 초기화</button>
 
       <div class="flex rounded-2xl bg-slate-100 p-1 font-bold text-sm" id="modeSwitch">
-        <button data-mode="individual" class="clay-btn px-3 py-1.5 rounded-xl">개별 풀이</button>
-        <button data-mode="goldenbell" class="clay-btn px-3 py-1.5 rounded-xl">🔔 골든벨</button>
+        <button data-mode="individual" class="px-3 py-1.5 rounded-xl">개별 풀이</button>
+        <button data-mode="goldenbell" class="px-3 py-1.5 rounded-xl">🔔 골든벨</button>
       </div>
-      <button id="revealBtn" class="clay-btn hidden rounded-2xl bg-amber-400 hover:bg-amber-500 text-amber-950 px-4 py-2 font-black">정답 일괄 공개</button>
-      <button id="aiAllBtn" class="clay-btn rounded-2xl bg-violet-600 hover:bg-violet-700 text-white px-3 py-2 font-black" title="'제출' 상태인 풀이를 모두 AI가 첨삭">🤖 AI 일괄 첨삭</button>
+      <button id="revealBtn" class="hidden rounded-2xl bg-amber-400 hover:bg-amber-500 text-amber-950 px-4 py-2 font-black">정답 일괄 공개</button>
+      <button id="aiAllBtn" class="rounded-2xl bg-violet-600 hover:bg-violet-700 text-white px-3 py-2 font-black" title="'제출' 상태인 풀이를 모두 AI가 첨삭">🤖 AI 일괄 첨삭</button>
 
       <div id="showcaseBar" class="hidden items-center gap-2 rounded-2xl bg-rose-50 border-2 border-rose-200 px-3 py-1.5 font-bold text-rose-700">
-        📺 <span id="showcaseWho"></span> 방송 중 <button id="stopShowcaseBtn" class="clay-btn ml-1 rounded-lg bg-rose-500 text-white px-2 py-1 text-sm">끄기</button>
+        📺 <span id="showcaseWho"></span> 방송 중 <button id="stopShowcaseBtn" class="ml-1 rounded-lg bg-rose-500 text-white px-2 py-1 text-sm">끄기</button>
       </div>
 
       <div class="ml-auto flex items-center gap-2">
         <span id="liveDot" class="text-xs font-bold text-slate-400">● 연결 중</span>
-        <button id="closeRoomBtn" class="clay-btn rounded-2xl px-3 py-2 font-bold text-slate-500 hover:bg-rose-50 hover:text-rose-600">수업 끝내기</button>
+        <button id="closeRoomBtn" class="rounded-2xl px-3 py-2 font-bold text-slate-500 hover:bg-rose-50 hover:text-rose-600">수업 끝내기</button>
       </div>
     </header>
 
@@ -89,7 +89,7 @@
         </div>
       </main>
       <!-- 우측 출석/제출 현황판 (18%) -->
-      <aside class="clay w-[18%] min-w-[180px] flex flex-col m-3 ml-0 overflow-hidden">
+      <aside class="w-[18%] min-w-[180px] bg-white border-l border-slate-200 flex flex-col">
         <div class="p-3 border-b border-slate-100">
           <div class="font-black text-lg">출석 · 제출</div>
           <div id="rollSummary" class="text-sm text-slate-500 font-semibold mt-1"></div>
@@ -106,37 +106,37 @@
 
   <!-- 문제 출제 모달 -->
   <div id="qModal" class="hidden fixed inset-0 z-40 bg-slate-900/60 flex items-center justify-center p-4">
-    <div class="clay bg-slate-50 rounded-[24px] shadow-2xl w-full max-w-[1400px] max-h-full flex flex-col gap-3 p-4 cb-pop">
+    <div class="bg-slate-50 rounded-[24px] shadow-2xl w-full max-w-[1400px] max-h-full flex flex-col gap-3 p-4 cb-pop">
       <div class="flex items-center gap-3 flex-wrap">
         <h2 class="text-2xl font-black"><span id="qModalNo"></span>번 문제 만들기</h2>
         <span class="text-slate-500 text-sm font-semibold">펜으로 쓰거나, 이미지를 <kbd class="px-1.5 py-0.5 bg-white border rounded">Ctrl</kbd>+<kbd class="px-1.5 py-0.5 bg-white border rounded">V</kbd> 로 붙여넣으세요</span>
         <div class="ml-auto flex gap-2">
           <label class="rounded-xl bg-white border-2 border-slate-200 px-3 py-2 font-bold cursor-pointer hover:bg-slate-50">🖼️ 이미지 불러오기<input id="qImageFile" type="file" accept="image/*" class="hidden"></label>
-          <button id="qBgClearBtn" class="clay-btn rounded-xl bg-white border-2 border-slate-200 px-3 py-2 font-bold hover:bg-slate-50">배경 이미지 빼기</button>
+          <button id="qBgClearBtn" class="rounded-xl bg-white border-2 border-slate-200 px-3 py-2 font-bold hover:bg-slate-50">배경 이미지 빼기</button>
         </div>
       </div>
       <input id="qTextInput" maxlength="200" placeholder="(선택) 문제를 글로도 보여주기 — 예: 37 + 48 을 세로셈으로 풀어 보세요" class="w-full rounded-xl border-2 border-slate-200 px-4 py-3 text-lg font-semibold outline-none focus:border-sky-500">
       <div id="qBoardFit" class="mx-auto w-full"><div id="qBoard"></div></div>
       <div class="flex items-stretch gap-2">
         <div id="qToolbar" class="flex-1 min-w-0"></div>
-        <button id="qCancelBtn" class="clay-btn px-5 rounded-2xl bg-white border-2 border-slate-200 font-bold">닫기</button>
-        <button id="qSendBtn" class="clay-btn px-7 rounded-2xl bg-sky-500 hover:bg-sky-600 text-white text-xl font-black">문제 전송 ▶</button>
+        <button id="qCancelBtn" class="px-5 rounded-2xl bg-white border-2 border-slate-200 font-bold">닫기</button>
+        <button id="qSendBtn" class="px-7 rounded-2xl bg-sky-500 hover:bg-sky-600 text-white text-xl font-black">문제 전송 ▶</button>
       </div>
     </div>
   </div>
 
   <!-- 학생 풀이 확대 (라이트박스) -->
   <div id="lightbox" class="hidden fixed inset-0 z-40 bg-slate-900/70 flex items-center justify-center">
-    <div class="clay bg-white rounded-[24px] shadow-2xl w-[90vw] h-[90vh] flex overflow-hidden cb-pop">
+    <div class="bg-white rounded-[24px] shadow-2xl w-[90vw] h-[90vh] flex overflow-hidden cb-pop">
       <div class="flex-1 min-w-0 flex flex-col bg-slate-100">
         <div class="flex items-center gap-2 p-3 flex-wrap">
-          <button id="lbPrev" class="clay-btn w-10 h-10 rounded-xl bg-white font-black shadow-sm" title="이전 학생 (←)">‹</button>
+          <button id="lbPrev" class="w-10 h-10 rounded-xl bg-white font-black shadow-sm" title="이전 학생 (←)">‹</button>
           <b id="lbName" class="text-2xl font-black"></b>
-          <button id="lbNext" class="clay-btn w-10 h-10 rounded-xl bg-white font-black shadow-sm" title="다음 학생 (→)">›</button>
+          <button id="lbNext" class="w-10 h-10 rounded-xl bg-white font-black shadow-sm" title="다음 학생 (→)">›</button>
           <div id="lbTabs" class="flex gap-1 ml-3 flex-wrap"></div>
         </div>
         <div id="lbImgArea" class="cb-scroll flex-1 min-h-0 overflow-y-auto p-3 pt-0">
-          <div id="lbImgBox" class="clay relative bg-white rounded-xl shadow mx-auto">
+          <div id="lbImgBox" class="relative bg-white rounded-xl shadow mx-auto">
             <img id="lbImg" class="block w-full h-auto rounded-xl" alt="">
             <div id="lbMarks" class="absolute inset-0 pointer-events-none"></div>
           </div>
@@ -145,7 +145,7 @@
       <div class="w-[340px] shrink-0 flex flex-col gap-3 p-4 border-l border-slate-200">
         <div class="flex items-center justify-between">
           <span id="lbStatus" class="rounded-xl px-3 py-1 font-black"></span>
-          <button id="lbClose" class="clay-btn w-10 h-10 rounded-xl bg-slate-100 text-xl font-black" title="닫기 (Esc)">✕</button>
+          <button id="lbClose" class="w-10 h-10 rounded-xl bg-slate-100 text-xl font-black" title="닫기 (Esc)">✕</button>
         </div>
         <div id="lbFeedback" class="rounded-xl bg-slate-50 p-3 text-slate-700 font-semibold min-h-[64px]"></div>
         <div>
@@ -154,11 +154,11 @@
           <input id="lbComment" maxlength="120" class="w-full rounded-xl border-2 border-slate-200 px-3 py-2 font-semibold outline-none focus:border-sky-500" placeholder="직접 입력">
         </div>
         <div class="grid grid-cols-2 gap-2">
-          <button id="lbPass" class="clay-btn py-4 rounded-2xl bg-emerald-500 hover:bg-emerald-600 text-white text-xl font-black">통과 O</button>
-          <button id="lbRetry" class="clay-btn py-4 rounded-2xl bg-orange-500 hover:bg-orange-600 text-white text-xl font-black">다시 풀기 △</button>
+          <button id="lbPass" class="py-4 rounded-2xl bg-emerald-500 hover:bg-emerald-600 text-white text-xl font-black">통과 O</button>
+          <button id="lbRetry" class="py-4 rounded-2xl bg-orange-500 hover:bg-orange-600 text-white text-xl font-black">다시 풀기 △</button>
         </div>
-        <button id="lbAI" class="clay-btn py-3 rounded-2xl bg-violet-600 hover:bg-violet-700 text-white font-black">🤖 AI 수학 첨삭</button>
-        <button id="lbShowcase" class="clay-btn py-3 rounded-2xl bg-rose-500 hover:bg-rose-600 text-white font-black">📺 학급 전체에 이 풀이 보여주기</button>
+        <button id="lbAI" class="py-3 rounded-2xl bg-violet-600 hover:bg-violet-700 text-white font-black">🤖 AI 수학 첨삭</button>
+        <button id="lbShowcase" class="py-3 rounded-2xl bg-rose-500 hover:bg-rose-600 text-white font-black">📺 학급 전체에 이 풀이 보여주기</button>
         <p class="text-xs text-slate-400 mt-auto">단축키: O 통과 · X 다시 풀기 · ←/→ 학생 이동 · Esc 닫기</p>
       </div>
     </div>
@@ -166,12 +166,12 @@
 
   <!-- QR 모달 -->
   <div id="qrModal" class="hidden fixed inset-0 z-50 bg-slate-900/70 flex items-center justify-center p-6">
-    <div class="clay bg-white rounded-[28px] p-8 text-center cb-pop">
+    <div class="bg-white rounded-[28px] p-8 text-center cb-pop">
       <div class="text-slate-500 font-bold">크롬북 카메라로 찍거나 방 번호를 입력하세요</div>
       <div id="qrBox" class="my-4 flex justify-center"></div>
       <div class="text-6xl font-black tracking-[0.25em]" id="qrPin"></div>
       <div class="text-slate-400 mt-2 text-sm" id="qrUrl"></div>
-      <button class="clay-btn mt-6 px-6 py-3 rounded-2xl bg-slate-900 text-white font-black" onclick="this.closest('#qrModal').classList.add('hidden')">닫기</button>
+      <button class="mt-6 px-6 py-3 rounded-2xl bg-slate-900 text-white font-black" onclick="this.closest('#qrModal').classList.add('hidden')">닫기</button>
     </div>
   </div>
 
