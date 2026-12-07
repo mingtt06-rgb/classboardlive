@@ -23,7 +23,7 @@ export const PEN_WIDTHS = { thin: 2, normal: 5, thick: 10 };
 export const TEXT_SIZES = { sm: 30, md: 46, lg: 68 };
 export const ERASER_SIZES = { small: 18, large: 48 };
 
-const FONT = '"Pretendard Variable", Pretendard, "Noto Sans KR", system-ui, sans-serif';
+const FONT = '"Noto Sans KR", "Noto Sans CJK KR", system-ui, sans-serif';
 const LINE_HEIGHT = 1.25;
 
 const mid = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2];
@@ -43,7 +43,7 @@ function widthAt(stroke, pressure) {
 }
 
 function textMetrics(ctx, obj) {
-  ctx.font = `600 ${obj.size}px ${FONT}`;
+  ctx.font = `500 ${obj.size}px ${FONT}`;
   const lines = String(obj.text).split('\n');
   const w = Math.max(...lines.map((l) => ctx.measureText(l).width), obj.size * 0.5);
   return { lines, w, h: lines.length * obj.size * LINE_HEIGHT };
@@ -512,7 +512,7 @@ export class BoardCanvas {
     Object.assign(ta.style, {
       left: `${x * k}px`, top: `${y * k}px`,
       fontSize: `${size * k}px`, lineHeight: LINE_HEIGHT, color,
-      fontFamily: FONT, fontWeight: 600,
+      fontFamily: FONT, fontWeight: 500,
     });
     ta.dataset.x = x; ta.dataset.y = y; ta.dataset.size = size;
     const autosize = () => {
