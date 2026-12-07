@@ -2,13 +2,14 @@
 // 학생 화면 (student.html)
 // =========================================================
 import { getClient, uploadImage, findRoomByPin } from './supabase.js';
-import { BoardCanvas, BOARD_W, BOARD_H } from './canvas-engine.js';
+import { BoardCanvas, BOARD_W, loadImage } from './canvas-engine.js';
 import { mountToolbar } from './toolbar.js';
 import { toast, esc, confirmDialog } from './ui.js';
 
 const $ = (id) => document.getElementById(id);
 const SESSION_KEY = 'cb_student';
 const PEN_ONLY_KEY = 'cb_pen_only';
+const FOLD_KEY = 'cb_q_folded';
 
 let sb;
 let session = null; // { roomId, pin, studentId, attendanceNo, nickname }
@@ -17,6 +18,7 @@ let mySub = null; // 현재 문제의 내 최신 제출
 let board, toolbar, channel;
 let joinRoom = null;
 let submitting = false;
+let qImage = null; // 현재 문제 그림 (제출 합성용)
 
 // ---------------- 시작 ----------------
 (async function init() {
@@ -108,21 +110,25 @@ async function enterMain() {
   $('hdrPin').textContent = session.pin;
   $('hdrMe').textContent = `${session.attendanceNo}번 ${session.nickname}`;
 
-  board = new BoardCanvas($('board'), { onChange: saveDraft });
+  board = new BoardCanvas($('board'), { onChange: saveDraft, height: initialHeight() });
   toolbar = mountToolbar($('toolbar'), board, { symbols: true });
   setPenOnly(localStorage.getItem(PEN_ONLY_KEY) === '1');
-  fitBoard();
-  new ResizeObserver(fitBoard).observe($('boardArea'));
 
   sb.from('students').update({ is_online: true, last_seen_at: new Date().toISOString() }).eq('id', session.studentId).then(() => {});
   subscribe();
   await applyRoom(room, true);
 }
 
-function fitBoard() {
-  const area = $('boardArea').getBoundingClientRect();
-  const w = Math.min(area.width, area.height * (BOARD_W / BOARD_H));
-  $('boardFit').style.width = `${Math.floor(w)}px`;
+// 처음 풀이 칸은 보이는 영역을 꽉 채우는 높이 (스크롤 없이 시작)
+function initialHeight() {
+  const el = $('boardScroll');
+  const w = el.clientWidth || 1000, h = (el.clientHeight || 600) - 70; // 70 = 아랫칸 늘리기 버튼
+  return Math.round(Math.max(600, Math.min(2000, BOARD_W * (h / w))));
+}
+// 한 번 늘릴 때마다 보이는 화면의 약 2/3 만큼
+function extendStep() {
+  const el = $('boardScroll');
+  return Math.round(BOARD_W * ((el.clientHeight * 0.66) / el.clientWidth));
 }
 
 function subscribe() {
@@ -160,23 +166,24 @@ async function applyRoom(r, first) {
   if (isNewNo) {
     board.reset();
     mySub = null;
+    $('boardScroll').scrollTop = 0;
     if (!first && r.current_question_no > 0) toast(`${r.current_question_no}번 문제가 도착했어요!`, 'info');
   }
   $('qLabel').textContent = r.current_question_no > 0 ? `${r.current_question_no}번 문제` : '대기 중';
   $('qText').textContent = r.current_question_text || '';
   $('qText').classList.toggle('hidden', !r.current_question_text);
 
-  try { await board.setBackground(r.current_question_image_url || null); }
-  catch { toast('문제 그림을 불러오지 못했어요. 새로고침 해 보세요.', 'err'); }
+  await showQuestionImage(r.current_question_image_url);
 
   if (r.current_question_no === 0) {
     board.setLocked(true, '선생님이 문제를 내면<br>여기에 나타나요 😊');
-    setPill('대기 중', 'bg-white text-slate-500');
+    setPill('대기 중', 'clay-pill text-slate-500');
     $('submitBtn').disabled = true;
     return;
   }
   if (isNewNo) {
     const draft = sessionStorage.getItem(draftKey());
+    board.setHeight(initialHeight());
     if (draft) board.load(draft);
     const { data } = await sb.from('submissions').select('*')
       .eq('student_id', session.studentId).eq('question_no', r.current_question_no)
@@ -207,32 +214,54 @@ function applyStatus(sub, live) {
 
   if (!sub) {
     board.setLocked(false);
-    setPill('푸는 중 ✏️', 'bg-white text-sky-700');
+    setPill('푸는 중 ✏️', 'clay-pill text-sky-700');
     $('submitBtn').disabled = false;
     $('submitBtn').textContent = '제출하기';
     return;
   }
   if (sub.status === 'submitted') {
     board.setLocked(true, `${sub.attempt_no > 1 ? `${sub.attempt_no}차 ` : ''}제출 완료! 📮<br><span style="font-size:17px;color:#64748b">선생님이 확인하고 있어요</span>`);
-    setPill(`제출 완료 (${sub.attempt_no}차)`, 'bg-blue-500 text-white');
+    setPill(`제출 완료 (${sub.attempt_no}차)`, 'clay-sky');
     $('submitBtn').disabled = true;
     $('submitBtn').textContent = '제출함';
   } else if (sub.status === 'passed') {
     board.setLocked(true, '통과! 🎉');
-    setPill('통과 O', 'bg-emerald-500 text-white');
+    setPill('통과 O', 'clay-emerald');
     $('submitBtn').disabled = true;
     $('submitBtn').textContent = '통과';
     if (sub.feedback_text) showFeedback(sub, 'ok');
     if (live && prevStatus !== 'passed') toast('통과했어요! 🎉', 'ok', 3500);
   } else if (sub.status === 'retry') {
     board.setLocked(false);
-    board.setMarks(sub.ai_error_bbox ? [sub.ai_error_bbox] : []);
-    setPill('다시 도전 △', 'bg-orange-500 text-white');
+    showMarks(sub);
+    setPill('다시 도전 △', 'clay-orange');
     $('submitBtn').disabled = false;
     $('submitBtn').textContent = `다시 제출 (${sub.attempt_no + 1}차)`;
     showFeedback(sub, 'retry');
     if (live && prevStatus !== 'retry') toast('선생님 피드백이 도착했어요. 고쳐서 다시 내 볼까요?', 'warn', 4000);
   }
+}
+
+// AI 오류 좌표(제출 합성본 기준 0~1000) → 내 풀이 칸 좌표로 변환해 빨간 상자 표시
+async function showMarks(sub) {
+  if (!sub?.ai_error_bbox) return;
+  try {
+    const img = await loadImage(sub.image_url);
+    const [ymin, xmin, ymax, xmax] = sub.ai_error_bbox.map(Number);
+    const W = img.naturalWidth, H = img.naturalHeight;
+    const qW = Math.max(0, W - BOARD_W); // 합성본 왼쪽 문제 칸 너비 (문제 그림이 없으면 0)
+    let x1 = (xmin / 1000) * W - qW, x2 = (xmax / 1000) * W - qW;
+    const y1 = (ymin / 1000) * H, y2 = (ymax / 1000) * H;
+    if (x2 <= 0) return; // 문제 쪽을 가리킨 경우는 표시하지 않음
+    x1 = Math.max(0, x1);
+    if (mySub?.id !== sub.id) return;
+    board.setMarks([{ x: x1, y: y1, w: x2 - x1, h: y2 - y1 }]);
+    // 빨간 상자가 화면 밖(늘린 아랫칸)에 있으면 그 위치로 스크롤
+    const sc = $('boardScroll');
+    const k = $('board').clientWidth / BOARD_W;
+    const top = y1 * k - 80, bottom = y2 * k + 40;
+    if (top < sc.scrollTop || bottom > sc.scrollTop + sc.clientHeight) sc.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
+  } catch { /* 표시 실패 시 글 피드백만 */ }
 }
 
 function showFeedback(sub, kind) {
@@ -256,7 +285,7 @@ $('submitBtn').addEventListener('click', async () => {
   const qno = room.current_question_no;
   const attempt = (mySub?.attempt_no || 0) + 1;
   try {
-    const blob = await board.exportBlob();
+    const blob = await board.exportComposite(qImage);
     const path = `sub/${session.roomId}/q${qno}/${session.attendanceNo}_${session.studentId.slice(0, 8)}_a${attempt}_${Date.now()}.png`;
     const url = await uploadImage(path, blob);
     const { data, error } = await sb.from('submissions').insert({
@@ -274,13 +303,45 @@ $('submitBtn').addEventListener('click', async () => {
   }
 });
 
+// ---------------- 왼쪽 문제 칸 ----------------
+async function showQuestionImage(url) {
+  qImage = null;
+  const has = !!url;
+  $('qImg').src = url || '';
+  if (has) {
+    try { qImage = await loadImage(url); }
+    catch { toast('문제 그림을 불러오지 못했어요. 새로고침 해 보세요.', 'err'); }
+  }
+  applyFold(has);
+}
+function applyFold(has = !!$('qImg').getAttribute('src')) {
+  const folded = localStorage.getItem(FOLD_KEY) === '1';
+  $('qPanel').classList.toggle('hidden', !has || folded);
+  $('qUnfoldBtn').classList.toggle('hidden', !has || !folded);
+}
+$('qFoldBtn').addEventListener('click', () => { localStorage.setItem(FOLD_KEY, '1'); applyFold(); });
+$('qUnfoldBtn').addEventListener('click', () => { localStorage.setItem(FOLD_KEY, '0'); applyFold(); });
+const openZoom = () => { $('qZoomImg').src = $('qImg').src; $('qZoom').classList.remove('hidden'); };
+$('qZoomBtn').addEventListener('click', openZoom);
+$('qImg').addEventListener('click', openZoom);
+$('qZoom').addEventListener('click', () => $('qZoom').classList.add('hidden'));
+
+// ---------------- 아랫칸 늘리기 ----------------
+$('extendBtn').addEventListener('click', () => {
+  if (board.locked) { toast('지금은 고칠 수 없어요.', 'warn'); return; }
+  const sc = $('boardScroll');
+  const before = sc.scrollHeight;
+  if (!board.extend(extendStep())) { toast('더 이상 늘릴 수 없어요. 이제 정리해서 제출해 볼까요?', 'warn'); return; }
+  requestAnimationFrame(() => sc.scrollTo({ top: sc.scrollTop + (sc.scrollHeight - before), behavior: 'smooth' }));
+});
+
 // ---------------- 펜 전용 모드 ----------------
 function setPenOnly(on) {
   board.setPenOnly(on);
   localStorage.setItem(PEN_ONLY_KEY, on ? '1' : '0');
   const b = $('penOnlyBtn');
   b.textContent = on ? '🖊️ 펜 전용 켬' : '✋ 펜 전용 끔';
-  b.className = `rounded-2xl px-3 py-2 font-bold text-sm shadow-sm ${on ? 'bg-violet-600 text-white' : 'bg-white'}`;
+  b.className = `clay-btn rounded-2xl px-3.5 py-2 font-extrabold text-sm ${on ? 'clay-violet' : 'clay-white'}`;
 }
 $('penOnlyBtn').addEventListener('click', () => setPenOnly(!board.penOnly));
 

@@ -8,6 +8,8 @@
 export const BOARD_W = 1600;
 export const BOARD_H = 1000;
 export const MAX_UNDO = 10;
+export const MAX_HEIGHT = 6000;          // 아랫칸 늘리기 최대 높이 (약 6화면)
+export const QUESTION_PANEL_W = 640;     // 제출 합성본에서 왼쪽 문제 칸 너비
 
 export const COLORS = {
   black: '#111827',
@@ -95,11 +97,12 @@ function drawPiece(ctx, s, i, isLast) {
 
 export class BoardCanvas {
   /**
-   * @param {HTMLElement} container  보드를 넣을 요소 (가로폭 기준 16:10으로 맞춰짐)
-   * @param {{onChange?:Function, readOnly?:boolean}} opts
+   * @param {HTMLElement} container  보드를 넣을 요소 (가로폭에 맞추고, 세로는 논리 높이 h 비율대로)
+   * @param {{onChange?:Function, readOnly?:boolean, height?:number}} opts
    */
   constructor(container, opts = {}) {
     this.container = container;
+    this.h = opts.height || BOARD_H; // 논리 높이 (아랫칸 늘리기로 커짐)
     this.onChange = opts.onChange || (() => {});
     this.objects = [];
     this.history = [];
@@ -130,6 +133,7 @@ export class BoardCanvas {
     this.inkCtx = this.ink.getContext('2d');
     this.ovCtx = this.overlay.getContext('2d');
 
+    container.style.aspectRatio = `${BOARD_W} / ${this.h}`;
     this.lockVeil = document.createElement('div');
     this.lockVeil.className = 'cb-lock hidden';
     container.appendChild(this.lockVeil);
@@ -152,7 +156,7 @@ export class BoardCanvas {
     const rect = this.container.getBoundingClientRect();
     if (!rect.width) return;
     this.cssW = rect.width;
-    this.cssH = rect.width * (BOARD_H / BOARD_W);
+    this.cssH = rect.width * (this.h / BOARD_W);
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     this.scale = (this.cssW / BOARD_W) * dpr;
     for (const c of [this.bg, this.ink, this.overlay]) {
@@ -175,18 +179,18 @@ export class BoardCanvas {
   renderBg(ctx = this.bgCtx, transform = true) {
     if (transform) this._prep(ctx);
     ctx.fillStyle = '#ffffff';
-    ctx.fillRect(0, 0, BOARD_W, BOARD_H);
+    ctx.fillRect(0, 0, BOARD_W, this.h);
     if (this.bgImage) {
       const img = this.bgImage;
-      const r = Math.min(BOARD_W / img.width, BOARD_H / img.height);
+      const r = Math.min(BOARD_W / img.width, this.h / img.height);
       const w = img.width * r, h = img.height * r;
-      ctx.drawImage(img, (BOARD_W - w) / 2, (BOARD_H - h) / 2, w, h);
+      ctx.drawImage(img, (BOARD_W - w) / 2, (this.h - h) / 2, w, h);
     }
   }
 
   renderInk(ctx = this.inkCtx, transform = true) {
     if (transform) this._prep(ctx);
-    ctx.clearRect(0, 0, BOARD_W, BOARD_H);
+    ctx.clearRect(0, 0, BOARD_W, this.h);
     for (const o of this.objects) drawObject(ctx, o);
     if (this.current) drawObject(ctx, this.current);
   }
@@ -194,8 +198,8 @@ export class BoardCanvas {
   renderMarks() {
     const ctx = this.ovCtx;
     this._prep(ctx);
-    ctx.clearRect(0, 0, BOARD_W, BOARD_H);
-    for (const bbox of this.marks) drawErrorMark(ctx, bbox, BOARD_W, BOARD_H);
+    ctx.clearRect(0, 0, BOARD_W, this.h);
+    for (const r of this.marks) drawRectMark(ctx, r);
   }
 
   // ---------- 공개 API ----------
@@ -209,7 +213,26 @@ export class BoardCanvas {
   setTextSize(s) { this.textSize = s; }
   setEraser(mode, size) { if (mode) this.eraserMode = mode; if (size) this.eraserSize = size; }
   setStamp(text) { this.stampText = text; this.setTool('stamp'); }
-  setPenOnly(on) { this.penOnly = !!on; }
+  setPenOnly(on) {
+    this.penOnly = !!on;
+    // 펜 전용 모드에서는 손가락으로 위아래 스크롤 가능
+    this.ink.style.touchAction = on ? 'pan-y' : 'none';
+  }
+
+  /** 논리 높이 변경 (아랫칸 늘리기). 기존 필기는 그대로 유지 */
+  setHeight(h) {
+    h = Math.round(Math.max(300, Math.min(MAX_HEIGHT, h)));
+    if (h === this.h) return;
+    this.h = h;
+    this.container.style.aspectRatio = `${BOARD_W} / ${h}`;
+    this.resize();
+  }
+  extend(by = 600) {
+    if (this.h >= MAX_HEIGHT) return false;
+    this.setHeight(this.h + by);
+    this.onChange();
+    return true;
+  }
 
   setLocked(on, message = '') {
     this._commitText();
@@ -225,7 +248,8 @@ export class BoardCanvas {
     this.renderBg();
   }
 
-  setMarks(bboxes) { this.marks = (bboxes || []).filter(Boolean); this.renderMarks(); }
+  /** 오류 표시: 논리 좌표 사각형 [{x,y,w,h}] */
+  setMarks(rects) { this.marks = (rects || []).filter(Boolean); this.renderMarks(); }
 
   isEmpty() { return this.objects.length === 0; }
 
@@ -263,26 +287,50 @@ export class BoardCanvas {
     this.renderAll();
   }
 
-  serialize() { return JSON.stringify(this.objects); }
+  serialize() { return JSON.stringify({ v: 2, h: this.h, objects: this.objects }); }
 
   load(json) {
     try {
-      const arr = typeof json === 'string' ? JSON.parse(json) : json;
+      const data = typeof json === 'string' ? JSON.parse(json) : json;
+      const arr = Array.isArray(data) ? data : data?.objects;
+      if (data?.h) this.setHeight(data.h);
       if (Array.isArray(arr)) { this.objects = arr; this.history = []; this.renderInk(); }
     } catch { /* 손상된 데이터 무시 */ }
   }
 
-  /** 배경(문제) + 필기 합성본을 1600×1000 PNG Blob 으로 */
+  /** 배경 + 필기 합성본 PNG Blob (교사 문제 출제용, 1600×h) */
   async exportBlob(type = 'image/png', quality = 0.92) {
+    return this.exportComposite(null, type, quality);
+  }
+
+  /**
+   * 학생 제출용 합성본: [왼쪽 문제 그림(가로 QUESTION_PANEL_W)] + [오른쪽 풀이 1600×h]
+   * 교사 그리드와 AI 가 문제와 풀이를 한 장으로 보게 됨. 문제 그림이 없으면 풀이만.
+   */
+  async exportComposite(questionImg, type = 'image/png', quality = 0.92) {
+    const qW = questionImg ? QUESTION_PANEL_W : 0;
+    const qH = questionImg ? Math.round(questionImg.height * (qW / questionImg.width)) : 0;
     const out = document.createElement('canvas');
-    out.width = BOARD_W; out.height = BOARD_H;
+    out.width = qW + BOARD_W; out.height = Math.max(this.h, qH);
     const octx = out.getContext('2d');
+    octx.fillStyle = '#ffffff';
+    octx.fillRect(0, 0, out.width, out.height);
+    if (questionImg) {
+      octx.fillStyle = '#f8fafc';
+      octx.fillRect(0, 0, qW, out.height);
+      octx.drawImage(questionImg, 0, 0, qW, qH);
+      octx.fillStyle = '#cbd5e1';
+      octx.fillRect(qW - 3, 0, 3, out.height);
+    }
+    octx.save();
+    octx.translate(qW, 0);
     this.renderBg(octx, false);
+    octx.restore();
     const inkLayer = document.createElement('canvas');
-    inkLayer.width = BOARD_W; inkLayer.height = BOARD_H;
+    inkLayer.width = BOARD_W; inkLayer.height = this.h;
     const ictx = inkLayer.getContext('2d');
     for (const o of this.objects) drawObject(ictx, o);
-    octx.drawImage(inkLayer, 0, 0);
+    octx.drawImage(inkLayer, qW, 0);
     return new Promise((res) => out.toBlob(res, type, quality));
   }
 
@@ -292,7 +340,7 @@ export class BoardCanvas {
   _toLogical(e) {
     const r = this.ink.getBoundingClientRect();
     const x = ((e.clientX - r.left) / r.width) * BOARD_W;
-    const y = ((e.clientY - r.top) / r.height) * BOARD_H;
+    const y = ((e.clientY - r.top) / r.height) * this.h;
     const pressure = e.pointerType === 'pen' ? (e.pressure || 0.5) : 0.5;
     return [Math.round(x * 10) / 10, Math.round(y * 10) / 10, Math.round(pressure * 100) / 100];
   }
@@ -310,7 +358,18 @@ export class BoardCanvas {
 
   _bindPointer() {
     const el = this.ink;
+    this.touches = new Map();
     el.addEventListener('pointerdown', (e) => {
+      if (e.pointerType === 'touch') {
+        this.touches.set(e.pointerId, e.clientY);
+        if (this.touches.size === 2 && !this.penOnly) {
+          // 두 손가락 = 위아래 스크롤: 그리던 획은 취소
+          if (this.current && this.currentPointerType === 'touch') { this.current = null; this.activePointer = null; this.renderInk(); }
+          this.panning = true;
+          return;
+        }
+      }
+      if (this.panning) return;
       if (this.activePointer !== null) {
         // 펜이 들어오면 진행 중인 손 터치 획을 취소 (팜 리젝션)
         if (e.pointerType === 'pen' && this.currentPointerType === 'touch') {
@@ -341,6 +400,13 @@ export class BoardCanvas {
     });
 
     el.addEventListener('pointermove', (e) => {
+      if (this.panning && this.touches.has(e.pointerId)) {
+        const prev = this.touches.get(e.pointerId);
+        this.touches.set(e.pointerId, e.clientY);
+        const sc = scrollParent(this.container);
+        if (sc) sc.scrollTop -= (e.clientY - prev) / this.touches.size;
+        return;
+      }
       if (e.pointerId !== this.activePointer) return;
       e.preventDefault();
       const events = e.getCoalescedEvents ? e.getCoalescedEvents() : [e];
@@ -364,6 +430,7 @@ export class BoardCanvas {
     });
 
     const end = (e) => {
+      if (this.touches.delete(e.pointerId) && this.touches.size === 0) this.panning = false;
       if (e.pointerId !== this.activePointer) return;
       this.activePointer = null;
       if (this.current) {
@@ -487,12 +554,9 @@ export class BoardCanvas {
   }
 }
 
-// AI 오류 표시: 빨간 하이라이트 박스 + 밑줄
-export function drawErrorMark(ctx, bbox, w, h) {
-  if (!Array.isArray(bbox) || bbox.length !== 4) return;
-  const [ymin, xmin, ymax, xmax] = bbox.map(Number);
-  const x = (xmin / 1000) * w, y = (ymin / 1000) * h;
-  const bw = ((xmax - xmin) / 1000) * w, bh = ((ymax - ymin) / 1000) * h;
+// AI 오류 표시: 빨간 하이라이트 박스 + 밑줄 (논리 좌표 사각형)
+export function drawRectMark(ctx, { x, y, w: bw, h: bh }) {
+  const w = BOARD_W;
   const pad = w * 0.006;
   ctx.save();
   ctx.fillStyle = 'rgba(239, 68, 68, 0.12)';
@@ -519,6 +583,14 @@ function roundRect(ctx, x, y, w, h, r) {
   ctx.arcTo(x, y + h, x, y, r);
   ctx.arcTo(x, y, x + w, y, r);
   ctx.closePath();
+}
+
+function scrollParent(el) {
+  for (let p = el.parentElement; p; p = p.parentElement) {
+    const oy = getComputedStyle(p).overflowY;
+    if ((oy === 'auto' || oy === 'scroll') && p.scrollHeight > p.clientHeight) return p;
+  }
+  return null;
 }
 
 export function loadImage(src) {

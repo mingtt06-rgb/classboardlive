@@ -197,13 +197,13 @@ function renderTop() {
   if (room.current_question_image_url) { t.src = room.current_question_image_url; t.classList.remove('hidden'); } else t.classList.add('hidden');
   document.querySelectorAll('#modeSwitch button').forEach((b) => {
     const on = b.dataset.mode === (room.mode || 'individual');
-    b.className = `px-3 py-1.5 rounded-xl ${on ? 'bg-white shadow text-slate-900' : 'text-slate-500'}`;
+    b.className = `px-3.5 py-1.5 rounded-xl transition ${on ? 'bg-white shadow-sm text-slate-900 font-black' : 'text-slate-500 hover:text-slate-700'}`;
   });
   const gb = room.mode === 'goldenbell';
   const rv = $('revealBtn');
   rv.classList.toggle('hidden', !gb);
   rv.textContent = room.is_blind_mode ? '정답 일괄 공개' : '다시 가리기';
-  rv.className = `${gb ? '' : 'hidden '}rounded-2xl px-4 py-2 font-black ${room.is_blind_mode ? 'bg-amber-400 hover:bg-amber-500 text-amber-950' : 'bg-slate-200 text-slate-700'}`;
+  rv.className = `${gb ? '' : 'hidden '}clay-btn rounded-2xl px-4 py-2.5 font-black ${room.is_blind_mode ? 'clay-amber' : 'clay-white'}`;
   const bar = $('showcaseBar');
   if (room.showcase_submission_id) {
     const s = subs.get(room.showcase_submission_id);
@@ -231,19 +231,33 @@ function cardHTML(s, blind) {
   } else {
     const l = s.latest;
     const isBlind = blind && l.status === 'submitted';
-    body = `<img src="${esc(l.image_url)}" alt="" loading="lazy">
-      ${isBlind ? '<div class="blind-label">✔ 제출 완료</div>' : bboxHTML(l.status === 'retry' ? l.ai_error_bbox : null)}
+    body = `<div class="thumb-inner"><img src="${esc(l.image_url)}" alt="" loading="lazy" onload="cbThumb(this)">
+      ${isBlind ? '' : bboxHTML(l.status === 'retry' ? l.ai_error_bbox : null)}</div>
+      ${isBlind ? '<div class="blind-label">✔ 제출 완료</div>' : ''}
       ${l.status === 'passed' ? '<div class="stamp">O</div>' : ''}
       ${l.status === 'retry' ? '<div class="stamp retry">△</div>' : ''}
       ${!blind ? `<div class="card-actions">
-        <button data-act="pass" data-sub="${l.id}" class="bg-emerald-500" title="통과">O</button>
-        <button data-act="retry" data-sub="${l.id}" class="bg-orange-500" title="다시 풀기">△</button>
-        <button data-act="ai" data-sub="${l.id}" class="bg-violet-600" title="AI 첨삭">AI</button>
+        <button data-act="pass" data-sub="${l.id}" class="clay-emerald" title="통과">O</button>
+        <button data-act="retry" data-sub="${l.id}" class="clay-orange" title="다시 풀기">△</button>
+        <button data-act="ai" data-sub="${l.id}" class="clay-violet" title="AI 첨삭">AI</button>
       </div>` : ''}`;
     return { head: `${rank}${dot}<span class="truncate">${name}</span>${att}`, thumbCls: isBlind ? 'blinded' : '', body, busy: aiBusy.has(l.id) };
   }
   return { head: `${dot}<span class="truncate">${name}</span>`, thumbCls: '', body, busy: false };
 }
+
+// 카드 썸네일: 합성본 왼쪽의 문제 칸은 잘라내고 학생 풀이만 크게 (확대 화면에서는 문제까지 전체 표시)
+window.cbThumb = (img) => {
+  const inner = img.parentElement;
+  const W = img.naturalWidth;
+  if (W > BOARD_W) {
+    const k = W / BOARD_W;
+    inner.style.width = `${k * 100}%`;
+    inner.style.marginLeft = `${-(k - 1) * 100}%`;
+  }
+  const t = img.closest('.card-thumb');
+  t?.classList.toggle('is-long', img.offsetHeight > t.clientHeight + 4);
+};
 
 function renderGrid(ordered) {
   const grid = $('grid');
@@ -420,13 +434,17 @@ function openLightbox(studentId) {
 }
 function closeLightbox() { lb = null; $('lightbox').classList.add('hidden'); }
 
+// 이미지 비율대로 화면에 맞추되, 길게 쓴 풀이는 가로를 넓게 쓰고 세로 스크롤
 function fitLightboxImage() {
-  const area = $('lbImgArea').getBoundingClientRect();
-  const w = Math.min(area.width - 24, (area.height - 12) * (BOARD_W / BOARD_H));
-  const box = $('lbImgBox');
-  box.style.width = `${Math.floor(w)}px`;
-  box.style.height = `${Math.floor(w * (BOARD_H / BOARD_W))}px`;
+  const img = $('lbImg');
+  const area = $('lbImgArea');
+  const aw = area.clientWidth - 24, ah = area.clientHeight - 12;
+  const ratio = img.naturalWidth && img.naturalHeight ? img.naturalWidth / img.naturalHeight : 1.6;
+  let w = Math.min(aw, ah * ratio);
+  if (w < aw * 0.7) w = aw; // 세로로 긴 풀이 → 가로 꽉 채우고 스크롤
+  $('lbImgBox').style.width = `${Math.floor(w)}px`;
 }
+$('lbImg').addEventListener('load', fitLightboxImage);
 window.addEventListener('resize', () => { if (lb) fitLightboxImage(); if (qBoard) fitQBoard(); });
 
 function renderLightbox() {
@@ -441,7 +459,7 @@ function renderLightbox() {
   $('lbName').textContent = `${st.attendance_no}번 ${st.nickname}`;
   $('lbTabs').innerHTML = atts.map((a, i) => `<button data-i="${i}" class="px-3 py-1.5 rounded-xl font-bold text-sm ${i === lb.attemptIdx ? 'bg-slate-900 text-white' : 'bg-white text-slate-600'}">
       ${a.attempt_no}차${a.id === latest.id ? ' (현재)' : ''} <span class="${a.status === 'passed' ? 'text-green-500' : a.status === 'retry' ? 'text-orange-500' : 'text-blue-500'}">${STATUS_META[a.status].icon}</span></button>`).join('');
-  if ($('lbImg').getAttribute('src') !== cur.image_url) $('lbImg').src = cur.image_url;
+  if ($('lbImg').getAttribute('src') !== cur.image_url) { $('lbImg').src = cur.image_url; $('lbImgArea').scrollTop = 0; }
   $('lbMarks').innerHTML = bboxHTML(cur.ai_error_bbox);
   const meta = STATUS_META[cur.status];
   const pill = { submitted: 'bg-blue-100 text-blue-700', passed: 'bg-green-100 text-green-700', retry: 'bg-orange-100 text-orange-700' }[cur.status];
