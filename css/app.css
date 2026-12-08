@@ -213,3 +213,8 @@ input[type=radio] { accent-color: var(--md-primary); width: 18px; height: 18px; 
 /* ---------- 모달 ---------- */
 #qModal, #lightbox, #qrModal, #qZoom, .fixed.inset-0.z-\[90\] { background: rgb(32 33 36 / .55) !important; }
 #qModal > div, #lightbox > div, #qrModal > div { border-radius: 20px; box-shadow: var(--md-e3); }
+
+/* AI 확인 필요 / AI가 읽은 내용 */
+.ai-hint-chip { font-size: 11px; font-weight: 700; color: #7c4a03; background: #fef7e0; border: 1px solid #f9ab00; border-radius: 6px; padding: 1px 6px; white-space: nowrap; }
+.ai-read { font-size: 13px; line-height: 1.55; color: #3c4043; background: #f8f9fa; border: 1px solid #e3e3e3; border-radius: 10px; padding: 8px 10px; }
+.ai-read .k { display: inline-block; min-width: 46px; color: #5f6368; font-weight: 700; margin-right: 6px; }

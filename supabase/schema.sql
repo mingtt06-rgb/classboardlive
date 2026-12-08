@@ -40,7 +40,7 @@ create table if not exists submissions (
   image_url text not null,                         -- Supabase Storage 공개 URL
   status varchar(20) default 'submitted',          -- submitted | passed | retry
   feedback_text text,                              -- 교사 또는 AI 피드백
-  feedback_by varchar(10),                         -- teacher | ai
+  feedback_by varchar(10),                         -- teacher | ai | ai_hint(AI 확신 낮음, 교사 확인 대기)
   ai_error_bbox jsonb,                             -- [ymin, xmin, ymax, xmax] (0~1000)
   submitted_at timestamptz default now(),
   reviewed_at timestamptz,
@@ -53,6 +53,8 @@ alter table rooms add column if not exists mode varchar(20) default 'individual'
 alter table rooms add column if not exists showcase_submission_id uuid;
 alter table submissions add column if not exists feedback_by varchar(10);
 alter table submissions add column if not exists reviewed_at timestamptz;
+alter table submissions add column if not exists strokes jsonb;     -- 학생 필기 데이터 (다른 기기에서 재도전 시 복구)
+alter table submissions add column if not exists ai_detail jsonb;   -- AI가 읽은 문제/정답/풀이/확신도 (교사 확인용)
 
 -- PIN 은 진행 중인 방끼리만 유일하면 됨 → 끝난 수업의 번호는 재사용 가능
 alter table rooms drop constraint if exists rooms_pin_code_key;

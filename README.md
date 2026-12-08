@@ -27,7 +27,7 @@ supabase/schema.sql 테이블 + RLS + Realtime + Storage 버킷 한 번에 생�
 ### 1. Supabase
 
 1. https://supabase.com 에서 새 프로젝트를 만듭니다. 지역은 Seoul(ap-northeast-2)을 고르세요.
-2. **SQL Editor**에 `supabase/schema.sql` 내용을 통째로 붙여넣고 **Run**을 누릅니다. 테이블 3개, Realtime 설정, 공개 Storage 버킷 `classboard`가 한 번에 만들어집니다.
+2. **SQL Editor**에 `supabase/schema.sql` 내용을 통째로 붙여넣고 **Run**을 누릅니다. 업데이트를 받았을 때도 다시 실행하면 새 칸만 추가됩니다(기존 데이터는 그대로). 테이블 3개, Realtime 설정, 공개 Storage 버킷 `classboard`가 한 번에 만들어집니다.
 3. **Project Settings → API**에서 `Project URL`과 `anon public` 키를 복사해 둡니다.
 
 ### 2. Gemini API 키 (AI 첨삭용)
@@ -96,6 +96,11 @@ https://aistudio.google.com/apikey 에서 키를 발급받습니다.
 
 - **보안 수준**: 로그인 없는 교실용이라 RLS를 anon 전체 허용으로 열어 두었습니다. 방 번호를 아는 사람은 그 방에 들어올 수 있습니다. 학생 실명 대신 닉네임 사용을 권장하며, 학기 말에는 `rooms` 테이블을 지우면 관련 데이터가 함께 삭제됩니다(Storage 이미지는 대시보드에서 따로 지워야 합니다).
 - **AI 첨삭 주소 제한**: `/api/ai-feedback`은 우리 Supabase Storage 이미지만 받습니다. 다른 서버 이미지를 가져오는 용도로 악용되지 않습니다.
-- **AI 결과**: 손글씨 인식이 틀릴 수 있으므로 교사가 언제든 O/△로 덮어쓸 수 있습니다. 모델이 정답이라고 판단하면 자동으로 '통과' 처리됩니다.
+- **AI 결과**:
+  - AI는 먼저 문제와 학생 풀이를 그대로 옮겨 적은 뒤에 채점합니다. 확대 화면의 **'AI가 읽은 내용'**에서 AI가 문제를 제대로 읽었는지 바로 확인할 수 있습니다.
+  - 확신도가 60% 미만이면 자동으로 채점하지 않고, 카드에 **'AI 확인 필요'**만 표시합니다. 이때 학생에게는 아무것도 전달되지 않습니다. 선생님이 [다시 풀기]를 누르면 AI 힌트가 함께 전달됩니다.
+  - 빨간 상자가 글씨가 없는 빈 곳을 가리키면 상자는 버리고 글 힌트만 보냅니다.
+  - 교사는 언제든 O/△로 결과를 덮어쓸 수 있습니다.
+  - 문제를 손글씨로 낼 때는 **크고 또박또박**, 연산 기호(×, ÷)와 소수점을 분명하게 쓰면 인식이 좋아집니다. 위쪽 '문제 글' 칸에 식을 한 줄로 적어 주면 가장 정확합니다.
 - **스타일 수정**: HTML/JS에 새로운 Tailwind 클래스를 추가했다면 `npx @tailwindcss/cli -i css/tailwind.src.css -o css/tailwind.css --minify`로 CSS를 다시 만드세요.
 - **용량**: 제출 이미지는 가로 2240px(문제 640 + 풀이 1600) PNG이고, 보통 30~200KB입니다. 길게 쓰면 조금 커집니다. 30명이 20문제를 풀면 약 50~100MB로, Supabase 무료 Storage 1GB 안에 충분히 들어갑니다.

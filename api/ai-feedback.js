@@ -1,39 +1,66 @@
 // Vercel Serverless Function: POST /api/ai-feedback
-// 학생 풀이 이미지(문제 + 풀이 합성본)를 Gemini Vision 으로 검증하고
-// { is_correct, error_bbox, feedback_text } 를 돌려줍니다. API 키는 서버에만 있습니다.
+// 학생 제출 이미지(왼쪽 문제 축소본 + 오른쪽 풀이)와 문제 원본 이미지를 Gemini Vision 으로 검증합니다.
+// 환각을 줄이기 위해 "먼저 읽은 그대로 옮겨 적기 → 그다음 판단" 순서로 JSON 을 받습니다.
+// API 키는 서버에만 있습니다.
 //
 // 필요한 환경변수: GEMINI_API_KEY, SUPABASE_URL
 // 선택 환경변수:  GEMINI_MODEL (기본 gemini-3.5-flash)
 
 const MODEL = process.env.GEMINI_MODEL || 'gemini-3.5-flash';
 
-const SYSTEM_PROMPT = `너는 한국 초등학교 수학 선생님을 돕는 채점 도우미야.
-이미지 한 장에 두 칸이 있어. 왼쪽 좁은 칸(회색 세로줄 왼쪽)은 선생님이 낸 문제이고,
-오른쪽 넓은 칸은 학생이 펜이나 키보드로 쓴 풀이야. 풀이는 위에서 아래로 길게 이어질 수 있어.
-(왼쪽 문제 칸이 없으면 이미지 전체가 학생 풀이이고, 문제는 아래 글로 주어져.)
+const SYSTEM_PROMPT = `너는 한국 초등학교 수학 선생님을 돕는 신중한 채점 도우미야.
+추측하지 말고, 이미지에 실제로 보이는 것만 근거로 판단해.
 
-할 일:
-1. 문제를 정확히 읽고 스스로 정답을 구한다.
-2. 학생의 풀이를 위에서 아래로 한 줄씩 따라가며 검증한다 (계산 실수, 받아올림/받아내림, 단위, 부호, 식 세우기 오류 등).
-3. 최종 답이 맞고 풀이 과정에도 틀린 곳이 없으면 is_correct=true, error_bbox=null.
-4. 틀렸다면 is_correct=false 로 하고, "처음으로" 잘못된 수식/줄을 감싸는 상자를 error_bbox 로 준다.
-   상자는 반드시 오른쪽 학생 풀이 칸 안에서 골라야 한다 (왼쪽 문제 칸을 가리키지 말 것).
-   좌표는 이미지 전체 기준 [ymin, xmin, ymax, xmax], 0~1000 정수로 정규화한다.
-   학생이 아무것도 쓰지 않았거나 답만 없으면 답을 써야 할 빈 곳 근처를 가리켜도 된다.
-5. feedback_text 는 초등학생 눈높이의 다정한 존댓말 힌트 1~2문장. 정답 숫자를 직접 알려주지 말고,
-   어디를 다시 보면 되는지만 알려 준다. 예) "두 번째 줄에서 받아올림한 1을 더하는 것을 깜빡했어요! 다시 계산해 볼까요?"
-   정답이면 구체적으로 칭찬한다. 예) "받아올림까지 꼼꼼하게 잘 계산했어요! 👍"
-6. 글씨를 도저히 읽을 수 없으면 is_correct=false, error_bbox=null, feedback_text 에 또박또박 다시 써 달라고 부탁한다.`;
+입력:
+- [문제 원본] 선생님이 낸 문제 이미지(손글씨일 수 있음). 없을 수도 있음.
+- [학생 제출본] 한 장의 이미지. 왼쪽 좁은 칸(회색 세로줄 왼쪽)은 문제를 작게 줄인 것이고,
+  오른쪽 넓은 칸이 학생 풀이야. 왼쪽 칸이 없으면 이미지 전체가 학생 풀이야.
+- 선생님이 글로 적은 문제가 있으면 함께 줌.
+
+반드시 아래 순서로 생각하고 JSON 칸을 채워:
+1. problem: 문제를 보이는 그대로 옮겨 적는다. 연산 기호(+, −, ×, ÷)와 소수점, 분수를 특히 정확히.
+   세로셈이면 "33.7 × 4.8" 처럼 한 줄 식으로 적는다.
+2. correct_answer: 그 문제의 정답을 직접 계산한다.
+3. student_work: 오른쪽 학생 풀이 칸에 쓰인 내용을 위에서 아래로 줄마다 그대로 옮겨 적는다 (줄은 " / " 로 구분).
+   아무것도 없으면 빈 문자열.
+4. verdict:
+   - "empty": 풀이 칸에 아무것도 없거나 의미 있는 글씨가 없음
+   - "unreadable": 글씨가 있지만 읽을 수 없음
+   - "correct": 최종 답이 정답과 같고 과정에 틀린 곳이 없음
+   - "incorrect": 위가 아니면
+5. error_step: incorrect 일 때 student_work 중 "처음으로" 틀린 줄을 그대로 적는다. 아니면 빈 문자열.
+6. error_bbox: incorrect 일 때만, [학생 제출본] 이미지 전체 기준으로 error_step 글씨를 꼭 맞게 감싸는
+   [ymin, xmin, ymax, xmax] (0~1000 정수). 반드시 오른쪽 풀이 칸 안, 실제 글씨가 있는 곳이어야 한다.
+   위치가 확실하지 않으면 null.
+7. feedback_text: 초등학생에게 하는 다정한 존댓말 힌트 1~2문장.
+   - problem 과 student_work 에 실제로 있는 연산·숫자만 언급한다. 문제에 없는 연산(예: 곱셈 문제에서 '합', '더하기')을 말하지 마라.
+   - 정답 숫자는 알려주지 말고, 어느 단계를 다시 보면 되는지만 알려 준다.
+   - correct 면 무엇을 잘했는지 구체적으로 칭찬한다.
+   - empty 면 풀이를 써 달라고, unreadable 이면 또박또박 크게 써 달라고 부탁한다.
+8. confidence: 문제와 풀이를 제대로 읽었다고 확신하는 정도 0~1.`;
 
 const RESPONSE_SCHEMA = {
   type: 'OBJECT',
   properties: {
-    is_correct: { type: 'BOOLEAN' },
+    problem: { type: 'STRING' },
+    correct_answer: { type: 'STRING' },
+    student_work: { type: 'STRING' },
+    verdict: { type: 'STRING', enum: ['correct', 'incorrect', 'empty', 'unreadable'] },
+    error_step: { type: 'STRING' },
     error_bbox: { type: 'ARRAY', items: { type: 'INTEGER' }, nullable: true },
     feedback_text: { type: 'STRING' },
+    confidence: { type: 'NUMBER' },
   },
-  required: ['is_correct', 'feedback_text'],
+  required: ['problem', 'correct_answer', 'student_work', 'verdict', 'feedback_text', 'confidence'],
+  propertyOrdering: ['problem', 'correct_answer', 'student_work', 'verdict', 'error_step', 'error_bbox', 'feedback_text', 'confidence'],
 };
+
+async function fetchImagePart(url) {
+  const r = await fetch(url);
+  if (!r.ok) throw new Error(`이미지를 불러오지 못했습니다 (${r.status})`);
+  const mime = r.headers.get('content-type') || 'image/png';
+  return { inline_data: { mime_type: mime, data: Buffer.from(await r.arrayBuffer()).toString('base64') } };
+}
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'POST only' });
@@ -42,24 +69,24 @@ export default async function handler(req, res) {
 
   let body = req.body;
   if (typeof body === 'string') { try { body = JSON.parse(body); } catch { body = {}; } }
-  const { image_url, question_text } = body || {};
+  const { image_url, question_image_url, question_text } = body || {};
   if (!image_url) return res.status(400).json({ error: 'image_url 이 필요합니다.' });
 
   // 남의 서버 이미지를 대신 가져오는 프록시로 악용되지 않도록 우리 Supabase 주소만 허용
   const allowed = (process.env.SUPABASE_URL || '').replace(/\/$/, '');
-  if (!allowed || !image_url.startsWith(`${allowed}/storage/v1/object/public/`)) {
+  const ok = (u) => !!allowed && typeof u === 'string' && u.startsWith(`${allowed}/storage/v1/object/public/`);
+  if (!ok(image_url) || (question_image_url && !ok(question_image_url))) {
     return res.status(400).json({ error: '허용되지 않은 이미지 주소입니다.' });
   }
 
   try {
-    const imgRes = await fetch(image_url);
-    if (!imgRes.ok) throw new Error(`이미지를 불러오지 못했습니다 (${imgRes.status})`);
-    const mime = imgRes.headers.get('content-type') || 'image/png';
-    const b64 = Buffer.from(await imgRes.arrayBuffer()).toString('base64');
-
-    const userText = question_text
-      ? `선생님이 글로 덧붙인 문제: "${String(question_text).slice(0, 500)}"\n이미지 속 학생 풀이를 검증해 줘.`
-      : '이미지 속 문제와 학생 풀이를 검증해 줘.';
+    const parts = [];
+    if (question_image_url) {
+      parts.push({ text: '[문제 원본] (고해상도):' }, await fetchImagePart(question_image_url));
+    }
+    if (question_text) parts.push({ text: `선생님이 글로 적은 문제: "${String(question_text).slice(0, 500)}"` });
+    parts.push({ text: '[학생 제출본] (error_bbox 는 이 이미지 기준):' }, await fetchImagePart(image_url));
+    parts.push({ text: '순서대로 옮겨 적은 뒤 판단해서 JSON 으로 답해 줘.' });
 
     const gRes = await fetch(
       `https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`,
@@ -68,9 +95,9 @@ export default async function handler(req, res) {
         headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
         body: JSON.stringify({
           systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
-          contents: [{ role: 'user', parts: [{ inline_data: { mime_type: mime, data: b64 } }, { text: userText }] }],
+          contents: [{ role: 'user', parts }],
           generationConfig: {
-            temperature: 0.1,
+            temperature: 0,
             responseMimeType: 'application/json',
             responseSchema: RESPONSE_SCHEMA,
           },
@@ -81,18 +108,26 @@ export default async function handler(req, res) {
     if (!gRes.ok) throw new Error(gJson?.error?.message || `Gemini 오류 (${gRes.status})`);
 
     const text = gJson?.candidates?.[0]?.content?.parts?.map((p) => p.text || '').join('') || '{}';
-    const parsed = JSON.parse(text);
+    const p = JSON.parse(text);
+    const verdict = ['correct', 'incorrect', 'empty', 'unreadable'].includes(p.verdict) ? p.verdict : 'unreadable';
 
-    let bbox = Array.isArray(parsed.error_bbox) && parsed.error_bbox.length === 4
-      ? parsed.error_bbox.map((n) => Math.max(0, Math.min(1000, Math.round(Number(n) || 0))))
+    let bbox = Array.isArray(p.error_bbox) && p.error_bbox.length === 4
+      ? p.error_bbox.map((n) => Math.max(0, Math.min(1000, Math.round(Number(n) || 0))))
       : null;
     if (bbox && (bbox[2] <= bbox[0] || bbox[3] <= bbox[1])) bbox = null;
-    if (parsed.is_correct) bbox = null;
+    if (verdict !== 'incorrect' || !String(p.error_step || '').trim()) bbox = null; // 틀린 줄을 못 짚었으면 상자도 없음
 
+    const fallback = { correct: '잘했어요!', incorrect: '풀이를 한 단계씩 다시 확인해 볼까요?', empty: '풀이 과정을 써서 다시 내 볼까요?', unreadable: '글씨를 조금 더 크고 또박또박 써 줄래요?' };
     return res.status(200).json({
-      is_correct: !!parsed.is_correct,
+      verdict,
+      is_correct: verdict === 'correct',
       error_bbox: bbox,
-      feedback_text: String(parsed.feedback_text || '').slice(0, 300) || (parsed.is_correct ? '잘했어요!' : '풀이를 다시 확인해 볼까요?'),
+      feedback_text: String(p.feedback_text || '').slice(0, 300) || fallback[verdict],
+      confidence: Math.max(0, Math.min(1, Number(p.confidence) || 0)),
+      problem: String(p.problem || '').slice(0, 200),
+      correct_answer: String(p.correct_answer || '').slice(0, 100),
+      student_work: String(p.student_work || '').slice(0, 400),
+      error_step: String(p.error_step || '').slice(0, 120),
       model: MODEL,
     });
   } catch (err) {

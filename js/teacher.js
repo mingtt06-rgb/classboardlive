@@ -224,7 +224,8 @@ function cardHTML(s, blind) {
   const name = st ? `${s.no}번 ${esc(st.nickname)}` : `${s.no}번 <span class="text-slate-400 font-semibold">미입장</span>`;
   const rank = s.rank ? `<span class="rank ${s.rank <= 3 ? `rank-${s.rank}` : ''}">${s.rank}등</span>` : '';
   const dot = st ? `<span class="dot ${s.online ? 'on' : ''}"></span>` : '';
-  const att = s.latest && s.latest.attempt_no > 1 ? `<span class="ml-auto text-xs font-black text-slate-400">${s.latest.attempt_no}차</span>` : '';
+  const hint = s.latest?.feedback_by === 'ai_hint' && s.latest.status === 'submitted' ? '<span class="ai-hint-chip" title="AI가 확신하지 못했어요. 눌러서 확인해 주세요">AI 확인 필요</span>' : '';
+  const att = (s.latest && s.latest.attempt_no > 1) || hint ? `<span class="ml-auto flex items-center gap-1">${hint}${s.latest.attempt_no > 1 ? `<span class="text-xs font-black text-slate-400">${s.latest.attempt_no}차</span>` : ''}</span>` : '';
   let body;
   if (!s.latest) {
     body = `<div class="card-empty">${st ? '풀이 중…' : '—'}</div>`;
@@ -368,15 +369,45 @@ $('grid').addEventListener('click', (e) => {
 });
 
 // ================= 채점 =================
-async function grade(sub, status, text, by = 'teacher', bbox) {
+// by: 'teacher' | 'ai' (학생에게 바로 전달) | 'ai_hint' (AI 확신이 낮아 교사 확인 대기, 학생에게는 안 보임)
+async function grade(sub, status, text, by = 'teacher', bbox, aiDetail) {
   const patch = { status, feedback_text: text || null, feedback_by: by, reviewed_at: new Date().toISOString() };
-  if (by === 'ai') patch.ai_error_bbox = bbox || null;
+  if (by === 'ai' || by === 'ai_hint') patch.ai_error_bbox = bbox || null;
   else if (status === 'passed') patch.ai_error_bbox = null;
+  if (aiDetail) patch.ai_detail = aiDetail;
   subs.set(sub.id, { ...sub, ...patch });
   scheduleRender();
-  const { error } = await sb.from('submissions').update(patch).eq('id', sub.id);
+  let { error } = await sb.from('submissions').update(patch).eq('id', sub.id);
+  if (error && aiDetail && /ai_detail/.test(error.message || '')) {
+    // 스키마 업데이트 전(ai_detail 칼럼 없음)이어도 채점은 저장되도록
+    delete patch.ai_detail;
+    ({ error } = await sb.from('submissions').update(patch).eq('id', sub.id));
+  }
   if (error) { subs.set(sub.id, sub); scheduleRender(); toast(`채점 저장 실패: ${error.message}`, 'err'); }
 }
+
+// AI 가 준 상자 안에 실제 글씨(어두운 픽셀)가 있는지 확인. 빈 곳을 가리키면 상자를 버림
+async function bboxHasInk(imageUrl, bbox) {
+  try {
+    const img = await loadImage(imageUrl);
+    const W = img.naturalWidth, H = img.naturalHeight;
+    const qW = Math.max(0, W - BOARD_W); // 왼쪽 문제 칸
+    const [y1, x1, y2, x2] = bbox;
+    const sx = Math.max(qW, Math.floor((x1 / 1000) * W)), ex = Math.min(W, Math.ceil((x2 / 1000) * W));
+    const sy = Math.max(0, Math.floor((y1 / 1000) * H)), ey = Math.min(H, Math.ceil((y2 / 1000) * H));
+    if (ex - sx < 4 || ey - sy < 4) return false; // 문제 칸만 가리키거나 너무 작음
+    const c = document.createElement('canvas');
+    c.width = ex - sx; c.height = ey - sy;
+    const ctx = c.getContext('2d', { willReadFrequently: true });
+    ctx.drawImage(img, sx, sy, c.width, c.height, 0, 0, c.width, c.height);
+    const d = ctx.getImageData(0, 0, c.width, c.height).data;
+    let ink = 0;
+    for (let i = 0; i < d.length; i += 16) if (d[i] + d[i + 1] + d[i + 2] < 540) ink++; // 4픽셀마다 표본
+    return ink >= 12;
+  } catch { return false; }
+}
+
+const AI_CONFIDENCE_MIN = 0.6;
 
 async function runAI(sub) {
   if (aiBusy.has(sub.id)) return;
@@ -386,12 +417,30 @@ async function runAI(sub) {
     const r = await fetch('/api/ai-feedback', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ image_url: sub.image_url, question_text: room.current_question_text || '' }),
+      body: JSON.stringify({
+        image_url: sub.image_url,
+        question_image_url: room.current_question_image_url || null, // 고해상도 문제 원본 (손글씨 문제 인식 향상)
+        question_text: room.current_question_text || '',
+      }),
     });
     const j = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(j.error || `서버 오류 ${r.status}`);
     const latest = subs.get(sub.id) || sub;
-    await grade(latest, j.is_correct ? 'passed' : 'retry', j.feedback_text, 'ai', j.error_bbox);
+    let bbox = j.error_bbox;
+    if (bbox && !(await bboxHasInk(sub.image_url, bbox))) bbox = null;
+    const detail = {
+      verdict: j.verdict, confidence: j.confidence, problem: j.problem,
+      correct_answer: j.correct_answer, student_work: j.student_work, error_step: j.error_step, model: j.model,
+    };
+    if (j.verdict === 'correct' && j.confidence >= AI_CONFIDENCE_MIN) {
+      await grade(latest, 'passed', j.feedback_text, 'ai', null, detail);
+    } else if (j.confidence < AI_CONFIDENCE_MIN) {
+      // 확신이 낮으면 자동 채점하지 않고 교사 확인 대기 (카드에 'AI 확인 필요' 표시)
+      await grade(latest, 'submitted', j.feedback_text, 'ai_hint', bbox, detail);
+      toast(`${students.get(sub.student_id)?.attendance_no ?? ''}번: AI가 확신하지 못해 선생님 확인이 필요해요.`, 'warn', 3500);
+    } else {
+      await grade(latest, 'retry', j.feedback_text, 'ai', bbox, detail);
+    }
     return j;
   } catch (e) {
     toast(`AI 첨삭 실패: ${e.message}`, 'err', 4000);
@@ -403,7 +452,7 @@ async function runAI(sub) {
 
 $('aiAllBtn').addEventListener('click', async () => {
   const { ordered } = buildSlots();
-  const targets = ordered.filter((s) => s.latest?.status === 'submitted').map((s) => s.latest);
+  const targets = ordered.filter((s) => s.latest?.status === 'submitted' && s.latest.feedback_by !== 'ai_hint').map((s) => s.latest);
   if (!targets.length) { toast('AI가 첨삭할 새 제출물이 없어요.', 'info'); return; }
   if (!(await confirmDialog(`${targets.length}명의 풀이를 AI가 첨삭할까요?`, '틀린 풀이는 자동으로 "다시 풀기"가 되고 학생 화면에 빨간 표시가 나타나요.', 'AI 첨삭 시작'))) return;
   const btn = $('aiAllBtn');
@@ -466,8 +515,22 @@ function renderLightbox() {
   $('lbStatus').className = `md-chip rounded-xl px-3 py-1 font-black ${pill}`;
   $('lbStatus').textContent = `${meta.label}${aiBusy.has(cur.id) ? ' · AI 분석 중…' : ''}`;
   const when = new Date(cur.submitted_at).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  const d = cur.ai_detail;
+  const VERDICT = { correct: '정답', incorrect: '오답', empty: '풀이 없음', unreadable: '읽기 어려움' };
+  const aiBox = d && (cur.feedback_by === 'ai' || cur.feedback_by === 'ai_hint') ? `
+    <div class="ai-read mt-2">
+      <div class="font-bold text-slate-600 mb-1">AI가 읽은 내용 <span class="text-slate-400 font-normal">· ${VERDICT[d.verdict] || ''} · 확신 ${Math.round((d.confidence || 0) * 100)}%</span></div>
+      <div><span class="k">문제</span>${esc(d.problem || '-')}</div>
+      <div><span class="k">정답</span>${esc(d.correct_answer || '-')}</div>
+      <div><span class="k">풀이</span>${esc(d.student_work || '(없음)')}</div>
+      ${d.error_step ? `<div><span class="k">틀린 곳</span>${esc(d.error_step)}</div>` : ''}
+      <div class="text-[11px] text-slate-400 mt-1">AI가 문제를 잘못 읽었다면 직접 채점해 주세요.</div>
+    </div>` : '';
+  const who = cur.feedback_by === 'ai_hint' ? '🤖 (학생에게 아직 안 보냄) ' : cur.feedback_by === 'ai' ? '🤖 ' : '🧑‍🏫 ';
   $('lbFeedback').innerHTML = `<div class="text-xs text-slate-400 mb-1">${when} 제출${isLatest ? '' : ' · 이전 제출 (보기 전용)'}</div>` +
-    (cur.feedback_text ? `<div>${cur.feedback_by === 'ai' ? '🤖 ' : '🧑‍🏫 '}${esc(cur.feedback_text)}</div>` : '<div class="text-slate-400">아직 피드백이 없어요</div>');
+    (cur.feedback_text ? `<div>${who}${esc(cur.feedback_text)}</div>` : '<div class="text-slate-400">아직 피드백이 없어요</div>') + aiBox;
+  // AI 확인 대기 중이면 AI 힌트를 코멘트 칸에 미리 넣어 두기 (교사가 [다시 풀기]만 누르면 전달)
+  if (cur.feedback_by === 'ai_hint' && isLatest && !$('lbComment').value) $('lbComment').value = cur.feedback_text || '';
   ['lbPass', 'lbRetry', 'lbAI'].forEach((id) => { $(id).disabled = !isLatest || aiBusy.has(cur.id); $(id).classList.toggle('opacity-40', $(id).disabled); });
   const showing = room.showcase_submission_id === cur.id;
   $('lbShowcase').textContent = showing ? '📺 방송 끄기' : '📺 학급 전체에 이 풀이 보여주기';
@@ -481,7 +544,13 @@ $('lightbox').addEventListener('click', (e) => { if (e.target.id === 'lightbox')
 
 function lbLatest() { const a = attemptsOf(lb.studentId); return a[a.length - 1]; }
 $('lbPass').addEventListener('click', () => { grade(lbLatest(), 'passed', $('lbComment').value.trim()); $('lbComment').value = ''; });
-$('lbRetry').addEventListener('click', () => { grade(lbLatest(), 'retry', $('lbComment').value.trim()); $('lbComment').value = ''; });
+$('lbRetry').addEventListener('click', () => {
+  const l = lbLatest();
+  // AI 확인 대기 건을 교사가 승인하면 AI 표시 상자도 함께 학생에게 전달
+  if (l.feedback_by === 'ai_hint') grade(l, 'retry', $('lbComment').value.trim(), 'ai', l.ai_error_bbox, l.ai_detail);
+  else grade(l, 'retry', $('lbComment').value.trim());
+  $('lbComment').value = '';
+});
 $('lbAI').addEventListener('click', () => runAI(lbLatest()));
 $('lbShowcase').addEventListener('click', async () => {
   const atts = attemptsOf(lb.studentId);

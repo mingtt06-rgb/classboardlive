@@ -188,6 +188,8 @@ async function applyRoom(r, first) {
     const { data } = await sb.from('submissions').select('*')
       .eq('student_id', session.studentId).eq('question_no', r.current_question_no)
       .order('attempt_no', { ascending: false }).limit(1);
+    // 이 탭에 작성 중이던 풀이가 없으면(다른 기기·탭에서 다시 입장) 마지막 제출 풀이를 불러와 이어서 고치기
+    if (!draft && data?.[0]?.strokes) { board.load(data[0].strokes); saveDraft(); }
     applyStatus(data?.[0] || null, false);
   }
   toolbar.refresh();
@@ -233,18 +235,19 @@ function applyStatus(sub, live) {
     if (live && prevStatus !== 'passed') toast('통과했어요! 🎉', 'ok', 3500);
   } else if (sub.status === 'retry') {
     board.setLocked(false);
-    showMarks(sub);
+    showFeedback(sub, 'retry', false);
+    showMarks(sub).then((shown) => { if (shown) showFeedback(sub, 'retry', true); });
     setPill('다시 도전 △', 'bg-orange-500 text-white');
     $('submitBtn').disabled = false;
     $('submitBtn').textContent = `다시 제출 (${sub.attempt_no + 1}차)`;
-    showFeedback(sub, 'retry');
     if (live && prevStatus !== 'retry') toast('선생님 피드백이 도착했어요. 고쳐서 다시 내 볼까요?', 'warn', 4000);
   }
 }
 
 // AI 오류 좌표(제출 합성본 기준 0~1000) → 내 풀이 칸 좌표로 변환해 빨간 상자 표시
+// 표시했으면 true. 상자 안에 내 글씨가 없으면(빈 곳) 표시하지 않음
 async function showMarks(sub) {
-  if (!sub?.ai_error_bbox) return;
+  if (!sub?.ai_error_bbox) return false;
   try {
     const img = await loadImage(sub.image_url);
     const [ymin, xmin, ymax, xmax] = sub.ai_error_bbox.map(Number);
@@ -252,25 +255,34 @@ async function showMarks(sub) {
     const qW = Math.max(0, W - BOARD_W); // 합성본 왼쪽 문제 칸 너비 (문제 그림이 없으면 0)
     let x1 = (xmin / 1000) * W - qW, x2 = (xmax / 1000) * W - qW;
     const y1 = (ymin / 1000) * H, y2 = (ymax / 1000) * H;
-    if (x2 <= 0) return; // 문제 쪽을 가리킨 경우는 표시하지 않음
+    if (x2 <= 0) return false; // 문제 쪽을 가리킨 경우는 표시하지 않음
     x1 = Math.max(0, x1);
-    if (mySub?.id !== sub.id) return;
-    board.setMarks([{ x: x1, y: y1, w: x2 - x1, h: y2 - y1 }]);
+    if (mySub?.id !== sub.id) return false;
+    const rect = { x: x1, y: y1, w: x2 - x1, h: y2 - y1 };
+    if (!inkInRect(rect)) return false;
+    board.setMarks([rect]);
     // 빨간 상자가 화면 밖(늘린 아랫칸)에 있으면 그 위치로 스크롤
     const sc = $('boardScroll');
     const k = $('board').clientWidth / BOARD_W;
     const top = y1 * k - 80, bottom = y2 * k + 40;
     if (top < sc.scrollTop || bottom > sc.scrollTop + sc.clientHeight) sc.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
-  } catch { /* 표시 실패 시 글 피드백만 */ }
+    return true;
+  } catch { return false; /* 표시 실패 시 글 피드백만 */ }
 }
 
-function showFeedback(sub, kind) {
+function inkInRect(r, pad = 12) {
+  const inR = (x, y) => x >= r.x - pad && x <= r.x + r.w + pad && y >= r.y - pad && y <= r.y + r.h + pad;
+  return board.objects.some((o) => (o.type === 'stroke' && !o.erase && o.points.some((p) => inR(p[0], p[1])))
+    || (o.type === 'text' && inR(o.x, o.y)));
+}
+
+function showFeedback(sub, kind, withMark = false) {
   const fb = $('feedback');
   const who = sub.feedback_by === 'ai' ? '🤖 AI 선생님' : '🧑‍🏫 선생님';
   const text = sub.feedback_text || (kind === 'retry' ? '한 번 더 풀어 볼까요?' : '');
   if (!text) return;
   fb.className = `rounded-2xl px-4 py-3 text-lg font-bold flex items-start gap-3 cb-pop ${kind === 'ok' ? 'md-chip bg-emerald-50 text-emerald-800' : 'md-chip bg-orange-50 text-orange-900'}`;
-  fb.innerHTML = `<span class="shrink-0">${who}</span><span>${esc(text)}${sub.ai_error_bbox && kind === 'retry' ? ' <span class="text-rose-600">(빨간 상자를 확인해 보세요)</span>' : ''}</span>`;
+  fb.innerHTML = `<span class="shrink-0">${who}</span><span>${esc(text)}${withMark && kind === 'retry' ? ' <span class="text-rose-600">(빨간 상자를 확인해 보세요)</span>' : ''}</span>`;
 }
 
 // ---------------- 제출 ----------------
@@ -288,9 +300,10 @@ $('submitBtn').addEventListener('click', async () => {
     const blob = await board.exportComposite(qImage);
     const path = `sub/${session.roomId}/q${qno}/${session.attendanceNo}_${session.studentId.slice(0, 8)}_a${attempt}_${Date.now()}.png`;
     const url = await uploadImage(path, blob);
-    const { data, error } = await sb.from('submissions').insert({
-      room_id: session.roomId, student_id: session.studentId, question_no: qno, attempt_no: attempt, image_url: url,
-    }).select().single();
+    const row = { room_id: session.roomId, student_id: session.studentId, question_no: qno, attempt_no: attempt, image_url: url };
+    // 획 데이터도 함께 저장 → 다른 기기·탭에서 다시 들어와도 풀이를 이어서 고칠 수 있음
+    let { data, error } = await sb.from('submissions').insert({ ...row, strokes: JSON.parse(board.serialize()) }).select().single();
+    if (error && /strokes/.test(error.message || '')) ({ data, error } = await sb.from('submissions').insert(row).select().single()); // 스키마 업데이트 전
     if (error) throw error;
     applyStatus(data, false);
     toast('제출했어요! 📮', 'ok');
