@@ -5,8 +5,56 @@
 //
 // 필요한 환경변수: GEMINI_API_KEY, SUPABASE_URL
 // 선택 환경변수:  GEMINI_MODEL (기본 gemini-3.5-flash)
+//                 GEMINI_FALLBACK_MODELS (쉼표 구분, 기본 "gemini-3.6-flash,gemini-3.5-flash-lite")
+//
+// Gemini 는 사용량이 몰리면 503 "high demand / overloaded" 를 돌려줍니다(일시적).
+// → 같은 모델로 잠깐 기다렸다 다시 시도하고, 그래도 안 되면 다른 모델로 넘어갑니다.
 
 const MODEL = process.env.GEMINI_MODEL || 'gemini-3.5-flash';
+const FALLBACKS = (process.env.GEMINI_FALLBACK_MODELS ?? 'gemini-3.6-flash,gemini-3.5-flash-lite')
+  .split(',').map((m) => m.trim()).filter((m) => m && m !== MODEL);
+const RETRYABLE = new Set([429, 500, 503, 504]);
+const TOTAL_BUDGET_MS = 50_000;  // vercel.json maxDuration(60초) 안에서 끝나도록
+const CALL_TIMEOUT_MS = 25_000;
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+class OverloadedError extends Error {}
+
+/** 여러 모델 × 재시도. 성공하면 { json, model } */
+async function callGemini(key, payload) {
+  const started = Date.now();
+  let lastMsg = '';
+  for (const model of [MODEL, ...FALLBACKS]) {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const left = TOTAL_BUDGET_MS - (Date.now() - started);
+      if (left < 3000) throw new OverloadedError(lastMsg || 'AI 응답 시간이 초과됐어요.');
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), Math.min(CALL_TIMEOUT_MS, left));
+      let res, json;
+      try {
+        res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
+          body: JSON.stringify(payload),
+          signal: ctrl.signal,
+        });
+        json = await res.json().catch(() => ({}));
+      } catch (e) {
+        lastMsg = e.name === 'AbortError' ? `${model} 응답 시간 초과` : e.message;
+        clearTimeout(timer);
+        continue; // 시간 초과·네트워크 오류 → 재시도
+      }
+      clearTimeout(timer);
+      if (res.ok) return { json, model };
+      lastMsg = json?.error?.message || `Gemini 오류 (${res.status})`;
+      if (res.status === 404 || res.status === 400 && /model/i.test(lastMsg)) break; // 없는 모델 → 다음 모델
+      if (!RETRYABLE.has(res.status)) throw new Error(lastMsg);                   // 키 오류 등은 바로 실패
+      if (attempt === 0) await sleep(1200 + Math.random() * 800);                 // 잠깐 기다렸다 같은 모델 재시도
+    }
+  }
+  throw new OverloadedError(lastMsg);
+}
 
 const SYSTEM_PROMPT = `너는 한국 초등학교 수학 선생님을 돕는 신중한 채점 도우미야.
 추측하지 말고, 이미지에 실제로 보이는 것만 근거로 판단해.
@@ -88,24 +136,15 @@ export default async function handler(req, res) {
     parts.push({ text: '[학생 제출본] (error_bbox 는 이 이미지 기준):' }, await fetchImagePart(image_url));
     parts.push({ text: '순서대로 옮겨 적은 뒤 판단해서 JSON 으로 답해 줘.' });
 
-    const gRes = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`,
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
-        body: JSON.stringify({
-          systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
-          contents: [{ role: 'user', parts }],
-          generationConfig: {
-            temperature: 0,
-            responseMimeType: 'application/json',
-            responseSchema: RESPONSE_SCHEMA,
-          },
-        }),
+    const { json: gJson, model: usedModel } = await callGemini(key, {
+      systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
+      contents: [{ role: 'user', parts }],
+      generationConfig: {
+        temperature: 0,
+        responseMimeType: 'application/json',
+        responseSchema: RESPONSE_SCHEMA,
       },
-    );
-    const gJson = await gRes.json();
-    if (!gRes.ok) throw new Error(gJson?.error?.message || `Gemini 오류 (${gRes.status})`);
+    });
 
     const text = gJson?.candidates?.[0]?.content?.parts?.map((p) => p.text || '').join('') || '{}';
     const p = JSON.parse(text);
@@ -128,9 +167,12 @@ export default async function handler(req, res) {
       correct_answer: String(p.correct_answer || '').slice(0, 100),
       student_work: String(p.student_work || '').slice(0, 400),
       error_step: String(p.error_step || '').slice(0, 120),
-      model: MODEL,
+      model: usedModel,
     });
   } catch (err) {
+    if (err instanceof OverloadedError) {
+      return res.status(503).json({ code: 'overloaded', error: 'AI 서버가 지금 붐벼요. 잠시 후 자동으로 다시 시도할게요.', detail: err.message });
+    }
     return res.status(502).json({ error: err.message || 'AI 첨삭 실패' });
   }
 }

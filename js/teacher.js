@@ -224,7 +224,9 @@ function cardHTML(s, blind) {
   const name = st ? `${s.no}번 ${esc(st.nickname)}` : `${s.no}번 <span class="text-slate-400 font-semibold">미입장</span>`;
   const rank = s.rank ? `<span class="rank ${s.rank <= 3 ? `rank-${s.rank}` : ''}">${s.rank}등</span>` : '';
   const dot = st ? `<span class="dot ${s.online ? 'on' : ''}"></span>` : '';
-  const hint = s.latest?.feedback_by === 'ai_hint' && s.latest.status === 'submitted' ? '<span class="ai-hint-chip" title="AI가 확신하지 못했어요. 눌러서 확인해 주세요">AI 확인 필요</span>' : '';
+  const hint = s.latest && aiRetry.has(s.latest.id) && s.latest.status === 'submitted'
+    ? `<span class="ai-wait-chip" title="AI 서버가 붐벼서 자동으로 다시 시도하는 중이에요">AI 대기 ${aiRetry.get(s.latest.id).tries}/${AI_MAX_AUTO_RETRY}</span>`
+    : s.latest?.feedback_by === 'ai_hint' && s.latest.status === 'submitted' ? '<span class="ai-hint-chip" title="AI가 확신하지 못했어요. 눌러서 확인해 주세요">AI 확인 필요</span>' : '';
   const att = (s.latest && s.latest.attempt_no > 1) || hint ? `<span class="ml-auto flex items-center gap-1">${hint}${s.latest.attempt_no > 1 ? `<span class="text-xs font-black text-slate-400">${s.latest.attempt_no}차</span>` : ''}</span>` : '';
   let body;
   if (!s.latest) {
@@ -408,9 +410,33 @@ async function bboxHasInk(imageUrl, bbox) {
 }
 
 const AI_CONFIDENCE_MIN = 0.6;
+// Gemini 가 붐빌 때(503) 자동 재시도: 20초 → 40초 → 60초 뒤
+const aiRetry = new Map(); // submission id -> { tries, timer }
+const AI_RETRY_MS = window.CB_AI_RETRY_MS || 20000;
+const AI_MAX_AUTO_RETRY = 3;
 
-async function runAI(sub) {
+function scheduleAIRetry(sub) {
+  const r = aiRetry.get(sub.id) || { tries: 0 };
+  if (r.tries >= AI_MAX_AUTO_RETRY) {
+    aiRetry.delete(sub.id); scheduleRender();
+    toast(`${students.get(sub.student_id)?.attendance_no ?? ''}번: AI 서버가 계속 붐벼요. 직접 채점하거나 잠시 뒤 다시 눌러 주세요.`, 'err', 5000);
+    return;
+  }
+  r.tries += 1;
+  clearTimeout(r.timer);
+  r.timer = setTimeout(() => {
+    const cur = subs.get(sub.id);
+    // 그사이 선생님이 직접 채점했거나 학생이 다시 냈으면 재시도하지 않음
+    if (!cur || cur.status !== 'submitted' || cur.feedback_by) { aiRetry.delete(sub.id); scheduleRender(); return; }
+    runAI(cur, true);
+  }, AI_RETRY_MS * r.tries);
+  aiRetry.set(sub.id, r);
+  scheduleRender();
+}
+
+async function runAI(sub, isAutoRetry = false) {
   if (aiBusy.has(sub.id)) return;
+  if (!isAutoRetry) { clearTimeout(aiRetry.get(sub.id)?.timer); aiRetry.delete(sub.id); }
   aiBusy.add(sub.id);
   scheduleRender();
   try {
@@ -424,7 +450,14 @@ async function runAI(sub) {
       }),
     });
     const j = await r.json().catch(() => ({}));
+    if (r.status === 503 && j.code === 'overloaded') {
+      const first = !aiRetry.has(sub.id);
+      scheduleAIRetry(sub);
+      if (first && aiRetry.has(sub.id)) toast('AI 서버가 붐벼서 잠시 뒤 자동으로 다시 시도할게요. (직접 채점해도 돼요)', 'warn', 4000);
+      return;
+    }
     if (!r.ok) throw new Error(j.error || `서버 오류 ${r.status}`);
+    aiRetry.delete(sub.id);
     const latest = subs.get(sub.id) || sub;
     let bbox = j.error_bbox;
     if (bbox && !(await bboxHasInk(sub.image_url, bbox))) bbox = null;
@@ -452,7 +485,7 @@ async function runAI(sub) {
 
 $('aiAllBtn').addEventListener('click', async () => {
   const { ordered } = buildSlots();
-  const targets = ordered.filter((s) => s.latest?.status === 'submitted' && s.latest.feedback_by !== 'ai_hint').map((s) => s.latest);
+  const targets = ordered.filter((s) => s.latest?.status === 'submitted' && s.latest.feedback_by !== 'ai_hint' && !aiRetry.has(s.latest.id)).map((s) => s.latest);
   if (!targets.length) { toast('AI가 첨삭할 새 제출물이 없어요.', 'info'); return; }
   if (!(await confirmDialog(`${targets.length}명의 풀이를 AI가 첨삭할까요?`, '틀린 풀이는 자동으로 "다시 풀기"가 되고 학생 화면에 빨간 표시가 나타나요.', 'AI 첨삭 시작'))) return;
   const btn = $('aiAllBtn');
@@ -466,7 +499,7 @@ $('aiAllBtn').addEventListener('click', async () => {
       btn.textContent = `🤖 첨삭 중 ${++done}/${targets.length}`;
     }
   };
-  await Promise.all([worker(), worker(), worker()]);
+  await Promise.all([worker(), worker()]); // 동시 2건: 한꺼번에 몰리면 AI 서버가 더 거절함
   btn.disabled = false;
   btn.textContent = '🤖 AI 일괄 첨삭';
   toast('AI 일괄 첨삭을 마쳤어요.', 'ok');

@@ -1,0 +1,5 @@
+{
+  "functions": {
+    "api/ai-feedback.js": { "maxDuration": 60 }
+  }
+}

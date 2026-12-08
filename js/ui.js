@@ -7,7 +7,7 @@ let toastWrap;
 export function toast(msg, kind = 'info', ms = 2600) {
   if (!toastWrap) {
     toastWrap = document.createElement('div');
-    toastWrap.className = 'fixed top-4 left-1/2 -translate-x-1/2 z-[100] flex flex-col items-center gap-2 pointer-events-none';
+    toastWrap.className = 'fixed bottom-28 left-1/2 -translate-x-1/2 z-[100] flex flex-col items-center gap-2 pointer-events-none';
     document.body.appendChild(toastWrap);
   }
   const t = document.createElement('div');
